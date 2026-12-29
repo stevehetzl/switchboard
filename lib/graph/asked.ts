@@ -48,7 +48,7 @@ const DESCRIBING = 'chipped|cracked|broken|damaged|new';
 
 // A share of something, with no line or count that code could work out
 const SHARE =
-    /\b(half|partial(ly)?|part of (the|my|this|that) (order|money|price|refund|amount|cost|payment)|part refund|some of|a few|a couple|portion|percent|difference|discount|parcial(mente)?|la mitad|una parte|parte del (pedido|dinero|importe|reembolso)|algun[oa]s|unos cuantos|diferencia|descuento)\b|%|\b1\/2\b/;
+    /\b(half|partial(ly)?|part of (the|my|this|that) (order|money|price|refund|amount|cost|payment)|part refund|some of|a few|a couple|portion|percent|(the|price) difference(?! between)|discount|parcial(mente)?|la mitad|una parte|parte del (pedido|dinero|importe|reembolso)|algun[oa]s|unos cuantos|(la diferencia|diferencia de precio)(?! entre)|descuento)\b|%|\b1\/2\b/;
 
 // Ways to ask for the order as a whole. "orderid" stands for an order number.
 const WHOLE = [
@@ -63,10 +63,14 @@ const WHOLE = [
     '\\btodo el (pedido|dinero)\\b',
 ].join('|');
 
+// How long ago, how long for and how often. "a few days" is no share of anything.
+const HOW_MANY = `\\d+|${NUMBER}|half an?|(a )?few|(a )?couple( of)?|a|an|several|some|un par de|un[oa]s cuant[oa]s|un|una|un[oa]s|algun[oa]s|vari[oa]s|poc[oa]s`;
+const HOW_LONG = `\\b(\\d+ (to|or) )?(${HOW_MANY})( (working|business|more|full|whole))?[ -](days?|weeks?|months?|years?|hours?|minutes?|times?|dias?|semanas?|mes(es)?|anos?|horas?|minutos?|vez|veces)\\b( (and a half|or (two|so)|y medi[oa]))?`;
+const TIMES = new RegExp(HOW_LONG, 'g');
 // Numbers that count no items: how long ago, and how big
 const NOT_A_COUNT = new RegExp(
     [
-        `\\b(\\d+ (to|or) )?(\\d+|${NUMBER}|a|an|un|una)( (working|business|more|full|whole))?[ -](days?|weeks?|months?|years?|hours?|minutes?|times?|dias?|semanas?|mes(es)?|anos?|horas?|minutos?|vez|veces)\\b`,
+        HOW_LONG,
         '\\b\\d+([.,]\\d+)? ?(v|w|volts?|watts?|cm|mm|ml|kg)\\b',
         '\\b(the other day|no one|el otro dia)\\b',
     ].join('|'),
@@ -74,15 +78,36 @@ const NOT_A_COUNT = new RegExp(
 );
 // What is left of a ticket for several items once its items were read, and still picks out some of them
 const PICKS = new RegExp(
-    `\\b(${NUMBER}|\\d\\w*|x\\d+|single|another|other|some|several|most|ones|rest|remaining|pair|dozen|(first|second|third|last) of|at least|or more|more than(?! ;)|otr[oa]s?|una de|unas|unos|vari[oa]s|item|thing|piece|product|articulo|producto|pieza)\\b`,
+    `\\b(${NUMBER}|\\d\\w*|x\\d+|single|another|others?|some|several|most|ones|rest|remaining|pair|dozen|(first|second|third|last) of|at least|or more|more than(?! ;)|otr[oa]s?|una de|unas|unos|vari[oa]s|item|thing|piece|product|articulo|producto|pieza)\\b`,
 );
 // Two items, both of them
 const BOTH = /\b(both|ambos|ambas|los dos|las dos|the two( of them)?)\b/g;
 // Said of several items, these pick out the ones that are meant: "the broken mugs", "the mugs that leak"
 const WHICH_BEFORE = /\b(chipped|cracked|broken|damaged) $/;
 const WHICH_AFTER = /^ (that|which|que|rot[oa]s|danad[oa]s|rajad[oa]s|astillad[oa]s)\b/;
-const LEAVES_OUT =
-    /\b(except|apart from|other than|but not|instead of|(i|we)('ll| will|'d like to| would like to| want to| am going to| are going to)? keep(ing)?|excepto|salvo|me quedo)\b/;
+// Words that leave something out of what is asked for, or keep it
+const LEAVES_OUT = new RegExp(
+    [
+        '\\b(except|excluding|exception of|apart from|other than|but not|instead of|minus|excepto|salvo)\\b',
+        '\\b(all|everything) but\\b',
+        '\\b(order|orderid|thing) but (the|my|one|for)\\b',
+        '\\bkeep(ing)?\\b(?! (me|us|in (touch|mind))\\b)',
+        "\\b(i|we)('ve| have)? kept\\b",
+        '\\b(hold|holding|hang|hanging) on ?to\\b',
+        '\\b(me|nos) (quedo|quedamos|quede|quedare|quedaremos|(voy|vamos) a quedar)\\b',
+        '\\b(quedar(me|nos)|conserv(o|amos|ar|are|aremos))\\b',
+        '\\btodos? menos\\b',
+        '(?<!\\b(al|por lo) )\\bmenos (el|la|los|las|un|una)\\b',
+    ].join('|'),
+);
+// A request in English or Spanish. The items of another language can't be read: "un des deux mugs".
+const REQUEST =
+    /\b(refund\w*|return(s|ed|ing)?|money|(send|sending|sent)( (it|them))? back|reimburse\w*|reembols\w*|devol\w*|devuel\w*|dinero)\b/;
+// After a list of items, a verb that may make the last of them the start of another clause, as in
+// "refund the shelf and the mugs are lovely". A list that opens its sentence is that verb's subject.
+const PREDICATE =
+    /^('s|'re|( (really|all|both|still|also|actually))* (is|are|was|were|has|have|had|do|does|did|isn't|aren't|wasn't|weren't|don't|doesn't|didn't|can|can't|could|will|won't|would|looks?|looked|seems?|seemed|fits?|works?|stays?|arrived|came|es|son|esta|estan|era|eran|fue|fueron|queda|quedan|me gustan?))\b/;
+const OPENS = /(^|[.!?:] ?)((the|my|both|el|la|los|las|mi|mis) )*$/;
 
 interface Mention {
     start: number;
@@ -146,22 +171,33 @@ function readMentions(text: string, order: Order): Mention[] | string {
     return mentions;
 }
 
-// Whether two of the order's items are named as one list, as in "the shelf and one mug". Otherwise one
+// How two of the order's items are joined, as in "the shelf and one mug", or null. Without a join one
 // of them may only be spoken of: "the mugs don't fit on the shelf".
-function listed(between: string, order: Order): boolean {
-    const joined = '(,| ?,? ?(and|y|e|plus|&|as well as))';
+function joinOf(between: string, order: Order): 'and' | 'comma' | null {
+    const joined = '(?<joined>,| ?,? ?(and|y|e|plus|&|as well as))';
     const list = `^${joined}( (the|my|el|la|los|las|mi|mis))?( (${describing(order)})){0,3} $`;
-    return new RegExp(list).test(between);
+    const found = new RegExp(list).exec(between);
+    if (!found) return null;
+    return found.groups!.joined === ',' ? 'comma' : 'and';
 }
 
 // How many of each line the mentions ask for, or why that can't be told
 function countLines(text: string, mentions: Mention[], order: Order): Map<OrderLine, number> | string {
-    for (let i = 1; i < mentions.length; i++) {
+    // From the end, as a comma joins two items only in a list that "and" closes further on. A comma
+    // alone may start another clause: "refund the shelf, the mugs are lovely".
+    let closed = false;
+    for (let i = mentions.length - 1; i > 0; i--) {
         const [one, next] = [mentions[i - 1], mentions[i]];
         const same = one.lines.length === next.lines.length && one.lines.every((line) => next.lines.includes(line));
-        if (!same && !listed(text.slice(one.end, next.start), order)) {
-            return 'It names different items, and not as one list.';
+        if (same) {
+            closed = false;
+            continue;
         }
+        const join = joinOf(text.slice(one.end, next.start), order);
+        if (join === 'and') closed = true;
+        const list = join === 'and' || (join === 'comma' && closed);
+        const runsOn = PREDICATE.test(text.slice(next.end)) && !OPENS.test(text.slice(0, one.start));
+        if (!list || runsOn) return 'It names different items, and not as one list.';
     }
 
     const said = new Map<OrderLine, Set<number | null>>();
@@ -188,10 +224,11 @@ function countLines(text: string, mentions: Mention[], order: Order): Map<OrderL
     return asked;
 }
 
-export function askedRefund(ticket: string, order: Order): Asked {
+// The language is the sort's. It can only send a ticket to a person, and has no part in an amount.
+export function askedRefund(ticket: string, order: Order, language = 'en'): Asked {
     const tidy = (written: string) => written.toLowerCase().replace(/\s+/g, ' ');
     // Before the dates are taken out, as "1/2" reads as one
-    if (SHARE.test(tidy(plain(ticket)))) return unclear('It asks for a share of what was paid.');
+    if (SHARE.test(tidy(plain(ticket)).replace(TIMES, ';'))) return unclear('It asks for a share of what was paid.');
     let text = tidy(readDates(ticket, 'en').rest);
     for (const id of writtenOrderIds(ticket)) {
         text = text.replace(new RegExp(`#?\\ba[- ]?${id.slice(1)}\\b`, 'g'), 'orderid');
@@ -229,6 +266,9 @@ export function askedRefund(ticket: string, order: Order): Asked {
     if (units > 1) {
         const leftOut = new RegExp(`\\bnot (the|my) (${either([...own, ...others])})\\b`);
         if (LEAVES_OUT.test(text) || leftOut.test(text)) return unclear('It leaves something out.');
+        if (!['en', 'es'].includes(language) || !REQUEST.test(text)) {
+            return unclear('Its items can be read only in a request in English or Spanish.');
+        }
 
         const asWhole = new RegExp(WHOLE, 'g');
         let rest = text;
@@ -258,8 +298,8 @@ export function askedRefund(ticket: string, order: Order): Asked {
     const picked = order.lines.filter((line) => asked.has(line));
     const sum = picked.reduce((total, line) => total + asked.get(line)! * line.unitPriceCents, 0);
     const amountCents = Math.min(sum, order.paidCents);
-    const known = [amountCents, order.paidCents, ...picked.map((line) => line.unitPriceCents)];
-    if (sums.some(([key]) => !known.some((cents) => key === `$${cents}`))) {
+    // Not the price of one item: "refund order A1042: $14" may ask for less than the items come to
+    if (sums.some(([key]) => key !== `$${amountCents}` && key !== `$${order.paidCents}`)) {
         return unclear('It names a sum of money that doesn’t fit the items.');
     }
     const part = picked.map((line) => `${asked.get(line)} x ${line.name}`).join(' and ');

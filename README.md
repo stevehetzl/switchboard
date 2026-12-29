@@ -114,9 +114,10 @@ and the facts it was written from are printed after the last step.
 How much a refund is for is read from the ticket by code (`lib/graph/asked.ts`), never by a model:
 which items of the order, and how many of each, by their names in English or Spanish ("one of the two
 mugs", "the shelf and one mug"), or the whole order. A ticket for an order of several items has to
-name the items or ask for the order as a whole. When code can't tell which part is meant ("the mug"
-of two, half of the money, a plate of a set), the ticket goes to a person. A refund of a part is
-still the order's one refund. A cancellation is always of the whole order.
+name the items or ask for the order as a whole, in English or Spanish. When code can't tell which
+part is meant ("the mug" of two, half of the money, a plate of a set, a sum that is neither what was
+paid nor what the items come to), the ticket goes to a person. A refund of a part is still the
+order's one refund. A cancellation is always of the whole order.
 
 ## Scoring a model
 

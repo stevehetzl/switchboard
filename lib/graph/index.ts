@@ -195,7 +195,7 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes }
         let part: string | null = null;
         // A refusal holds for any part of an order, so only without one does it matter how much is asked
         if (ask.kind === 'refund' && decision.outcome !== 'refused') {
-            const asked = askedRefund(ticket, order);
+            const asked = askedRefund(ticket, order, sorted!.language);
             if ('unclear' in asked) {
                 const reason = `Code can't tell how much of order ${order.id} to refund. ${asked.unclear}`;
                 return {
