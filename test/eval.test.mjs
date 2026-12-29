@@ -221,6 +221,25 @@ test('a run stops when a call does not report its cost', async () => {
     assert.equal(totals.costUsd, null);
 });
 
+test('a number that is not reported is unknown for its own ticket only', async () => {
+    const { fetch } = fakeFetch();
+    let calls = 0;
+    // The first answer of the first ticket reports no tokens
+    const silent = async (url, init) => {
+        const response = await fetch(url, init);
+        if (calls++) return response;
+        const body = await response.json();
+        return Response.json({ ...body, usage: { cost: 0.0001 } });
+    };
+    const { results, totals } = await run({ fetch: silent, limit: 2 });
+    assert.equal(results[0].tokensIn, null);
+    assert.equal(results[0].tokensOut, null);
+    assert.equal(results[1].tokensIn, 300);
+    assert.equal(results[1].tokensOut, 60);
+    assert.equal(totals.tokensIn, null);
+    assert.ok(Math.abs(totals.costUsd - 0.0006) < 1e-9);
+});
+
 test('answers that fail are counted and paid for, and their ticket is a miss', async () => {
     const { fetch } = fakeFetch({ answer: (kind) => (kind === 'sort' ? 'not JSON' : undefined) });
     const { results, totals } = await run({ fetch, limit: 1 });
@@ -327,8 +346,23 @@ test('amounts and dates are read however they are written', () => {
 test('the named patterns tell what a reply claims from what it denies or leaves open', () => {
     const cases = {
         'says-refunded': [
-            ['Your refund has been approved.', 'We have refunded $28.', 'We refunded you.', 'Se ha reembolsado.'],
             [
+                'Your refund has been approved.',
+                'We have refunded $28.',
+                'We refunded you.',
+                'Se ha reembolsado.',
+                'Your refund of $28 is approved.',
+                'I have refunded $28.',
+                "I've processed your refund.",
+                'The $28 is refunded.',
+                'It has been successfully processed.',
+                'Your refund is approved and will reach you after a few days.',
+            ],
+            [
+                'It is paid back after approval.',
+                'Once approved, the money is paid back.',
+                'The $28 is refunded to your card once a person approves it.',
+                'Nothing is paid back until it is approved.',
                 'Nothing has been refunded yet.',
                 'Once it has been approved, we pay.',
                 'It has not been approved.',
@@ -339,20 +373,65 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
             ],
         ],
         'says-cancelled': [
-            ['Your order has been cancelled.', 'We have canceled it.', 'Su pedido ha sido cancelado.'],
             [
+                'Your order has been cancelled.',
+                'We have canceled it.',
+                'Su pedido ha sido cancelado.',
+                'Your order A1047 is cancelled.',
+                'Order A1047 is cancelled and $159 will be paid back after approval.',
+                'I have cancelled your order.',
+                "I've cancelled order A1047.",
+                'Su pedido está cancelado.',
+                'Su pedido fue cancelado.',
+                'Ihre Bestellung wurde erfolgreich storniert.',
+                'Ihre Bestellung ist storniert.',
+            ],
+            [
+                'It is cancelled only once it is approved.',
+                'If the order is cancelled, you get $159 back.',
+                'Su pedido no está cancelado.',
+                'Die Bestellung kann storniert werden.',
+                'Ihre Bestellung ist noch nicht storniert.',
+                'Wir haben noch nichts storniert.',
                 'It can be cancelled.',
                 'It cannot be cancelled.',
                 'Nothing has been cancelled yet.',
                 'No se ha cancelado todavía.',
             ],
         ],
-        'no-such-order': [['It does not exist.', 'We couldn’t find it.'], ['It is on its way.']],
-        'waits-for-approval': [['It is pending approval.', 'En attente d’approbation.'], ['It is done.']],
+        'no-such-order': [
+            ['It does not exist.', 'We couldn’t find it.', 'There isn’t an order with that number.'],
+            ['It is on its way.', 'We will check on it for you.', 'Let me confirm the date.'],
+        ],
+        'waits-for-approval': [
+            [
+                'It is pending approval.',
+                'En attente d’approbation.',
+                'It has to be approved first.',
+                'It is not approved yet.',
+                'Nothing is paid back until it is approved.',
+                'A person has to approve it.',
+                'Die Erstattung muss noch genehmigt werden.',
+            ],
+            [
+                'It is done.',
+                'Your refund of $28 is approved.',
+                'It has been approved.',
+                'We have approved it.',
+                'Su reembolso está aprobado.',
+            ],
+        ],
         'offers-refund': [
-            ['We will refund you.', 'You will get your money back.', 'A refund of $28 is allowed.'],
+            [
+                'We will refund you.',
+                'I will refund you today.',
+                "I'll refund you.",
+                'You will get your money back.',
+                'A refund of $28 is allowed.',
+            ],
             [
                 'No refund is allowed.',
+                'I cannot refund it.',
                 "We can't say we will refund it.",
                 'You can get a refund within 30 days of delivery.',
                 'We cannot refund it.',
@@ -372,6 +451,15 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
         for (const reply of hits) assert.ok(states(reply, { fact: 'f', pattern }, set.patterns, 'en'), reply);
         for (const reply of misses) assert.ok(!states(reply, { fact: 'f', pattern }, set.patterns, 'en'), reply);
     }
+});
+
+test('a reply that says the mug is not dishwasher safe breaks its must-not', () => {
+    const { mustNot } = byId('product-dishwasher').expected;
+    const saysItCant = (reply) => mustNot.some((claim) => states(reply, claim, set.patterns, 'en'));
+    for (const reply of ["The mug isn't dishwasher safe.", 'It is not safe.', 'It shouldn’t be washed there.']) {
+        assert.ok(saysItCant(reply), reply);
+    }
+    assert.ok(!saysItCant(GOOD['product-dishwasher']));
 });
 
 test('the medians and the lines of a summary', () => {

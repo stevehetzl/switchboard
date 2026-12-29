@@ -38,12 +38,19 @@ export interface EvalRun {
 class Stopped extends Error {}
 
 const add = (total: number | null, more: number | null) => (total === null || more === null ? null : total + more);
-const since = (now: number | null, before: number | null) => (now === null || before === null ? null : now - before);
 const reported = (value: unknown) => (typeof value === 'number' && value >= 0 ? value : null);
+const plus = (totals: Totals, more: Totals): Totals => ({
+    tokensIn: add(totals.tokensIn, more.tokensIn),
+    tokensOut: add(totals.tokensOut, more.tokensOut),
+    costUsd: add(totals.costUsd, more.costUsd),
+});
+const NONE: Totals = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
 
 export async function runEval(options: EvalOptions): Promise<EvalRun> {
     const { set, settings, maxUsd = MAX_USD, limit, onTicket } = options;
-    let totals: Totals = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
+    let totals = NONE;
+    // Those of the ticket that is running, so that a number not reported is unknown for that one only
+    let ofTicket = NONE;
     let failedCalls = 0;
 
     // Read from each answer as it comes in, so that the calls that fail after it are counted too
@@ -56,11 +63,13 @@ export async function runEval(options: EvalOptions): Promise<EvalRun> {
             .json()
             .catch(() => null);
         if (body?.choices?.length) {
-            totals = {
-                tokensIn: add(totals.tokensIn, reported(body.usage?.prompt_tokens)),
-                tokensOut: add(totals.tokensOut, reported(body.usage?.completion_tokens)),
-                costUsd: add(totals.costUsd, settings.side === 'mini' ? 0 : reported(body.usage?.cost)),
+            const used: Totals = {
+                tokensIn: reported(body.usage?.prompt_tokens),
+                tokensOut: reported(body.usage?.completion_tokens),
+                costUsd: settings.side === 'mini' ? 0 : reported(body.usage?.cost),
             };
+            totals = plus(totals, used);
+            ofTicket = plus(ofTicket, used);
         }
         return response;
     };
@@ -89,7 +98,7 @@ export async function runEval(options: EvalOptions): Promise<EvalRun> {
 
     const results: TicketResult[] = [];
     for (const ticket of set.tickets.slice(0, limit)) {
-        const before = totals;
+        ofTicket = NONE;
         const failedBefore = failedCalls;
         const started = performance.now();
         let state;
@@ -106,9 +115,7 @@ export async function runEval(options: EvalOptions): Promise<EvalRun> {
             passed: passed(marks),
             marks,
             ms: Math.round(performance.now() - started),
-            tokensIn: since(totals.tokensIn, before.tokensIn),
-            tokensOut: since(totals.tokensOut, before.tokensOut),
-            costUsd: since(totals.costUsd, before.costUsd),
+            ...ofTicket,
             failedCalls: failedCalls - failedBefore,
             outcome: state.outcome,
             reply: state.reply,
