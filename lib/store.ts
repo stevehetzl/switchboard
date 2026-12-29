@@ -72,16 +72,14 @@ export interface Ending {
     outcome: Outcome | null;
     reply: string | null;
     proposal: Proposal | null;
+    review: Review;
 }
 
-// What an edited reply is checked against
+// What an edited reply is checked against. The page marks the ticket and the reply with the language.
 export interface Review {
     facts: string[];
     language: string;
 }
-
-// Where a run stands as it pauses for approval. The reply is the draft.
-export type Pause = Ending & { review: Review };
 
 // A ticket as it was sent, and the side and model of its first run
 export interface Sending {
@@ -265,7 +263,7 @@ async function addSent(
 async function end(
     db: Database,
     lease: Lease,
-    { steps, outcome, reply, proposal }: Ending,
+    { steps, outcome, reply, proposal, review }: Ending,
     used: Used,
 ): Promise<boolean> {
     return transaction(db, async (connection) => {
@@ -275,7 +273,7 @@ async function end(
         ]);
         const { rows } = await connection.query<{ ticketId: string }>(
             `update runs set status = 'done', finished_at = now(), steps = $3, tokens_in = $4,
-                tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9,
+                tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9, review = $10,
                 lease_holder = null, lease_token = null, lease_until = null
             where ${HELD} returning ticket_id as "ticketId"`,
             [
@@ -288,6 +286,7 @@ async function end(
                 outcome,
                 reply === null ? null : clean(reply),
                 proposal === null ? null : json(proposal),
+                json(review),
             ],
         );
         if (!rows[0]) return false;
@@ -317,7 +316,14 @@ export function createStore(db: Database) {
         const used: Used = approval
             ? run
             : { tokensIn: null, tokensOut: null, costUsd: side === 'mini' ? 0 : null };
-        await end(db, lease, { steps: [...steps, step], outcome: 'failed', reply, proposal }, used);
+        const ending: Ending = {
+            steps: [...steps, step],
+            outcome: 'failed',
+            reply,
+            proposal,
+            review: { facts: review?.facts ?? [], language },
+        };
+        await end(db, lease, ending, used);
     }
 
     const store = {
@@ -455,9 +461,9 @@ export function createStore(db: Database) {
             return rows.length > 0;
         },
 
-        // Ends the lease and leaves the run waiting for approval. False, with nothing written, when the
-        // lease is lost.
-        async pause(lease: Lease, { steps, outcome, reply, proposal, review }: Pause): Promise<boolean> {
+        // Ends the lease and leaves the run waiting for approval, with the draft as its reply. False, with
+        // nothing written, when the lease is lost.
+        async pause(lease: Lease, { steps, outcome, reply, proposal, review }: Ending): Promise<boolean> {
             const { rows } = await db.query(
                 `update runs set status = 'waiting', paused_at = now(), steps = $3, tokens_in = $4,
                     tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9, review = $10,

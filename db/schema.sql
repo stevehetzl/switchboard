@@ -83,8 +83,9 @@ create table if not exists runs (
     lease_until timestamptz
 );
 
--- The pause for approval: the facts and language that an edited reply is checked against, what was
--- decided, and when the run started and stopped waiting
+-- The pause for approval: what was decided, and when the run started and stopped waiting. `review` is
+-- the facts and language that an edited reply is checked against, and is also written when a run ends:
+-- the ticket page marks its text with the language.
 alter table runs add column if not exists review jsonb;
 alter table runs add column if not exists approval jsonb;
 alter table runs add column if not exists paused_at timestamptz;

@@ -7,7 +7,8 @@ import { fakeStoreDatabase } from './fake-store-database.mjs';
 
 const call = (tokensIn, costUsd = 0.001) => ({ side: 'cloud', model: 'm', tokensIn, tokensOut: 5, costUsd });
 const step = (name, made = null) => ({ name, result: 'ok', at: '2030-01-01T00:00:00.000Z', ms: 1, call: made });
-const result = { steps: [step('rules')], outcome: 'replied', reply: 'Hello', proposal: null };
+const review = { facts: [], language: 'en' };
+const result = { steps: [step('rules')], outcome: 'replied', reply: 'Hello', proposal: null, review };
 
 async function setup(sides = ['cloud']) {
     const db = fakeStoreDatabase();

@@ -14,6 +14,8 @@ export interface StepView {
 
 export interface TicketView {
     text: string;
+    // The ticket's, as a two-letter code
+    language: string;
     side: Side;
     status: 'queued' | 'running' | 'waiting' | 'done';
     // Set while the ticket waits for a mini that can't take it
@@ -119,16 +121,24 @@ export function proposalLine({ action, orderId, amountCents }: Proposal): string
     return `Proposed: ${what}. It waits for approval; nothing has changed yet.`;
 }
 
+// The `lang` of a reply, where it isn't the page's. Code writes its own replies in Spanish or in
+// English, whatever a ticket's third language, so only a Spanish ticket's reply is known by the ticket.
+export const replyLang = ({ language }: Pick<TicketView, 'language'>) => (language === 'es' ? 'es' : undefined);
+
+// A line to read out. A reply is kept apart from the words about it, to be marked with its language.
+export interface Line {
+    text: string;
+    reply?: string | null;
+    lang?: string;
+}
+
 // What a screen reader is told when the ticket goes from one view to the next
-export function news(before: TicketView, after: TicketView): string[] {
-    const lines = after.steps
+export function news(before: TicketView, after: TicketView): Line[] {
+    const lines: Line[] = after.steps
         .slice(before.steps.length)
-        .map(({ name, result }) => `${STEP_LABELS[name]} finished: ${result}`);
-    if (after.status === 'waiting' && before.status !== 'waiting') {
-        lines.push(`The ticket waits for approval. The draft reply: ${after.reply}`);
-    }
-    if (after.status === 'done' && before.status !== 'done' && after.reply !== null) {
-        lines.push(`The reply has arrived: ${after.reply}`);
-    }
+        .map(({ name, result }) => ({ text: `${STEP_LABELS[name]} finished: ${result}` }));
+    const say = (text: string) => lines.push({ text, reply: after.reply, lang: replyLang(after) });
+    if (after.status === 'waiting' && before.status !== 'waiting') say('The ticket waits for approval. The draft reply:');
+    if (after.status === 'done' && before.status !== 'done' && after.reply !== null) say('The reply has arrived:');
     return lines;
 }

@@ -39,7 +39,7 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
     const [view, setView] = useState(initial);
     const [trouble, setTrouble] = useState('');
     // What has been read out. Lines are added, so that none cuts off another.
-    const [said, setSaid] = useState<string[]>([]);
+    const [said, setSaid] = useState<progress.Line[]>([]);
 
     // Goes up after a decision, to ask again at once
     const [round, setRound] = useState(0);
@@ -102,7 +102,9 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
     const decided = view.steps.find((step) => step.name === 'change');
     return (
         <>
-            <p className="plain ticket">{view.text}</p>
+            <p className="plain ticket" lang={view.language}>
+                {view.text}
+            </p>
             <h2>Path</h2>
             <p className="muted">
                 {done && view.outcome
@@ -130,7 +132,9 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
             {done && (
                 <>
                     <h2>Reply</h2>
-                    <p className="plain reply">{view.reply}</p>
+                    <p className="plain reply" lang={progress.replyLang(view)}>
+                        {view.reply}
+                    </p>
                     {decided && <p className="notice">{decided.result}</p>}
                     {view.outcome === 'needs_approval' && (
                         <p className="notice">This ticket ran before approvals could be given. Nothing was changed.</p>
@@ -148,8 +152,11 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
                 </>
             )}
             <ul role="log" aria-label="Progress" className="sr-only">
-                {said.map((line, index) => (
-                    <li key={index}>{line}</li>
+                {said.map(({ text, reply, lang }, index) => (
+                    <li key={index}>
+                        {text}
+                        {reply !== undefined && <span lang={lang}> {reply}</span>}
+                    </li>
                 ))}
             </ul>
         </>
