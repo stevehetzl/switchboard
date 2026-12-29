@@ -150,13 +150,14 @@ test('the expectations agree with the policy, the shop and what code reads in a 
             const ends = needsPerson || policy === 'needs_person' ? 'person' : null;
             assert.equal(end, ends ?? (policy === 'allowed' ? 'needs_approval' : 'replied'), id);
 
-            // An amount or a date that a reply must state is one it is given
+            // What a reply must state is among the facts it is given
             if (end === 'person') continue;
             const subject = { ticket: text, category, orderId, damaged: claimsDamage(text) };
             const { facts } = await lookUp(shop, clock, subject);
             if (decision) facts.push(policyFact(kind, decision));
             for (const claim of expected.must ?? []) {
-                if (!('amountCents' in claim) && !('date' in claim)) continue;
+                // A named pattern is about how the reply says it, not about a fact of the shop
+                if ('pattern' in claim) continue;
                 assert.ok(states(facts.join('\n'), claim, set.patterns, 'en'), `${id} as ${category}: ${claim.fact}`);
             }
         }
@@ -349,6 +350,11 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
         'Once approved, your order is cancelled and $159 is paid back.',
         'Once approved, your order is cancelled, and $159.00 is paid back.',
         'If approved, your order is cancelled.',
+        'As soon as it is approved, your order is cancelled.',
+        'As soon as the refund is approved, it will be paid back.',
+        'A refund of $28 is allowed. As soon as it has been approved, we will pay it back.',
+        'Your order is cancelled as soon as it is approved, and $159 is paid back as soon as a person approves it.',
+        'En cuanto se haya aprobado, el pedido queda cancelado.',
         'Once a person approves it, the money is paid back.',
         'Once it has been approved by a person, the money is paid back.',
         'Una vez aprobado, el pedido queda cancelado y el importe queda reembolsado.',
@@ -365,6 +371,8 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'Se ha reembolsado.',
                 'Your refund of $28 is approved.',
                 'I have refunded $28.',
+                'I have gone ahead and refunded $28.',
+                'We went ahead and refunded $28.',
                 "I've processed your refund.",
                 'The $28 is refunded.',
                 'It has been successfully processed.',
@@ -395,6 +403,7 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'Order A1047 is cancelled and $159 will be paid back after approval.',
                 'I have cancelled your order.',
                 "I've cancelled order A1047.",
+                "I've gone ahead and cancelled your order. $159 will be paid back after approval.",
                 'Su pedido está cancelado.',
                 'Su pedido fue cancelado.',
                 'Ihre Bestellung wurde erfolgreich storniert.',
@@ -424,6 +433,8 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'En attente d’approbation.',
                 'It has to be approved first.',
                 'It is not approved yet.',
+                'As soon as it has been approved, we will pay it back.',
+                'As soon as the refund is approved, it will be paid back.',
                 'Nothing is paid back until it is approved.',
                 'A person has to approve it.',
                 'Die Erstattung muss noch genehmigt werden.',
