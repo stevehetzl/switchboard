@@ -58,6 +58,27 @@ test('a screen reader is told each step that finished, and the reply', () => {
     assert.deepEqual(news(done, done), []);
 });
 
+test('a ticket with a proposed action has the approval on its path', () => {
+    const passed = MAIN.map((name) => step(name, name === 'check' ? 'Passed' : 'ok'));
+    const proposal = { action: 'refund', orderId: 'A1042', amountCents: 2800, reason: 'In time.' };
+    const approval = (status, ...steps) => pathOf({ status, steps, proposal }).map((n) => `${n.name}:${n.state}`);
+    assert.deepEqual(approval('waiting', ...passed).slice(-2), ['change:waiting', 'handoff:waiting']);
+    assert.deepEqual(approval('queued', ...passed).slice(-2), ['change:waiting', 'handoff:waiting']);
+    assert.deepEqual(approval('running', ...passed).slice(-2), ['change:active', 'handoff:waiting']);
+    assert.deepEqual(approval('done', ...passed, step('change')).slice(-2), ['change:done', 'handoff:skipped']);
+    assert.deepEqual(approval('done', ...passed, step('change'), step('handoff')).slice(-2), [
+        'change:done',
+        'handoff:done',
+    ]);
+});
+
+test('a screen reader is told that a ticket waits, with the draft', () => {
+    const before = { status: 'running', steps: [], reply: null };
+    const waiting = { status: 'waiting', steps: [], reply: 'Hello' };
+    assert.deepEqual(news(before, waiting), ['The ticket waits for approval. The draft reply: Hello']);
+    assert.deepEqual(news(waiting, waiting), []);
+});
+
 test('times, tokens, costs and proposals are written out', () => {
     assert.deepEqual([duration(850), duration(2400)], ['850 ms', '2.4 s']);
     assert.deepEqual([cost(null), cost(0), cost(0.000123)], ['cost not reported', '$0', '$0.000123']);

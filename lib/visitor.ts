@@ -33,6 +33,19 @@ export function readVisitor(cookie: string | undefined, secret: string): string 
 
 export const addressKey = (address: string, secret: string) => mac('address', address, secret);
 
+// Whether a request that changes something was sent by a page of this site. A browser names the page's
+// origin on every POST, and another site can't set either header.
+export function sameOrigin(headers: Headers): boolean {
+    const origin = headers.get('origin');
+    const host = headers.get('x-forwarded-host') ?? headers.get('host');
+    if (!origin || !host) return false;
+    try {
+        return new URL(origin).host === host;
+    } catch {
+        return false;
+    }
+}
+
 // Vercel sets these itself, over anything the visitor sent
 export function addressOf(headers: Headers): string {
     const forwarded = headers.get('x-forwarded-for')?.split(',')[0].trim();

@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as progress from '@/lib/progress.ts';
 import type { PathNode, TicketView } from '@/lib/progress.ts';
+import Decision from './decision';
 
 const ASK_MS = 1000;
+// While a ticket waits for approval, which the owner may give from elsewhere
+const WAITING_ASK_MS = 10_000;
 const STATE_WORDS = { done: 'done', active: 'running', waiting: 'waiting', skipped: 'not needed' };
 
 function Node({ node: { name, state, step } }: { node: PathNode }) {
@@ -36,20 +39,30 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
     // What has been read out. Lines are added, so that none cuts off another.
     const [said, setSaid] = useState<string[]>([]);
 
+    // Goes up after a decision, to ask again at once
+    const [round, setRound] = useState(0);
+    // What the screen reader has heard of: at first none of the steps, or all of them but not the reply
+    // when the ticket was already done or waiting
+    const told = useRef<TicketView>(
+        initial.status === 'done' || initial.status === 'waiting'
+            ? { ...initial, status: 'running' }
+            : { ...initial, steps: [] },
+    );
+
     useEffect(() => {
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
-        // What the screen reader has heard of: at first none of the steps, or all of them but not the
-        // reply when the ticket was already done
-        let told: TicketView =
-            initial.status === 'done' ? { ...initial, status: 'running' } : { ...initial, steps: [] };
         const tell = (next: TicketView) => {
-            const lines = progress.news(told, next);
-            told = next;
+            const lines = progress.news(told.current, next);
+            told.current = next;
             if (lines.length > 0) setSaid((before) => [...before, ...lines]);
+        };
+        const askLater = (status: TicketView['status']) => {
+            if (status !== 'done') timer = setTimeout(ask, status === 'waiting' ? WAITING_ASK_MS : ASK_MS);
         };
 
         async function ask() {
+            let status: TicketView['status'] = 'running';
             try {
                 const response = await fetch(`/api/tickets/${id}`, { cache: 'no-store', signal: controller.signal });
                 if (response.status === 404) return setTrouble('There is no such ticket any more.');
@@ -58,23 +71,31 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
                 setView(next);
                 setTrouble('');
                 tell(next);
-                if (next.status === 'done') return;
+                status = next.status;
             } catch {
                 if (controller.signal.aborted) return;
                 setTrouble("Can't get the progress right now. Trying again.");
             }
-            timer = setTimeout(ask, ASK_MS);
+            askLater(status);
+        }
+
+        function first() {
+            if (round > 0 || (initial.status !== 'done' && initial.status !== 'waiting')) return void ask();
+            tell(initial);
+            askLater(initial.status);
         }
 
         // A moment first, so that the page is read before what is added to it
-        timer = setTimeout(() => (initial.status === 'done' ? tell(initial) : ask()), ASK_MS / 2);
+        timer = setTimeout(first, round > 0 ? 0 : ASK_MS / 2);
         return () => {
             controller.abort();
             clearTimeout(timer);
         };
-    }, [id, initial]);
+    }, [id, initial, round]);
 
     const done = view.status === 'done';
+    // What became of the proposal
+    const decided = view.steps.find((step) => step.name === 'change');
     return (
         <>
             <p className="plain ticket">{view.text}</p>
@@ -82,9 +103,11 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
             <p className="muted">
                 {done && view.outcome
                     ? progress.OUTCOME_LABELS[view.outcome]
-                    : view.status === 'queued'
-                      ? 'Waiting to start…'
-                      : 'Working on it…'}
+                    : view.status === 'waiting'
+                      ? progress.OUTCOME_LABELS.needs_approval
+                      : view.status === 'queued'
+                        ? 'Waiting to start…'
+                        : 'Working on it…'}
             </p>
             <p role="status" className="warning">
                 {trouble}
@@ -94,11 +117,15 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
                     <Node key={index} node={node} />
                 ))}
             </ol>
+            {view.status === 'waiting' && <Decision id={id} view={view} onSettled={() => setRound((n) => n + 1)} />}
             {done && (
                 <>
                     <h2>Reply</h2>
                     <p className="plain reply">{view.reply}</p>
-                    {view.proposal && <p className="notice">{progress.proposalLine(view.proposal)}</p>}
+                    {decided && <p className="notice">{decided.result}</p>}
+                    {view.outcome === 'needs_approval' && (
+                        <p className="notice">This ticket ran before approvals could be given. Nothing was changed.</p>
+                    )}
                     <dl>
                         <dt>Ran on</dt>
                         <dd>{progress.SIDE_LABELS[view.side]}</dd>

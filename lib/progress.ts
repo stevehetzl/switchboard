@@ -14,7 +14,7 @@ export interface StepView {
 export interface TicketView {
     text: string;
     side: Side;
-    status: 'queued' | 'running' | 'done';
+    status: 'queued' | 'running' | 'waiting' | 'done';
     steps: StepView[];
     outcome: Outcome | null;
     reply: string | null;
@@ -32,6 +32,7 @@ export const STEP_LABELS: Record<StepName, string> = {
     policy: 'Policy',
     draft: 'Draft',
     check: 'Check',
+    change: 'Approval',
     handoff: 'A person',
 };
 
@@ -55,27 +56,33 @@ export interface PathNode {
 
 // The step that a running ticket is most likely on. A step that sends the ticket to a person is only
 // known by the handoff that follows at once.
-function nextStep(steps: StepView[]): StepName | undefined {
+function nextStep(steps: StepView[], main: StepName[]): StepName | undefined {
     const last = steps.at(-1);
     if (!last) return 'rules';
     if (last.name === 'handoff') return undefined;
-    if (last.name !== 'check') return MAIN[MAIN.indexOf(last.name) + 1];
-    if (last.result === 'Passed') return undefined;
+    if (last.name !== 'check') return main[main.indexOf(last.name) + 1];
+    if (last.result === 'Passed') return main.includes('change') ? 'change' : undefined;
     return steps.filter((step) => step.name === 'draft').length < DRAFTS ? 'draft' : 'handoff';
 }
 
 // The path as it is drawn: the steps that ran, then the ones still to come or passed by. The handoff
 // is last, whether it was taken or not.
-export function pathOf({ steps, status }: Pick<TicketView, 'steps' | 'status'>): PathNode[] {
+export function pathOf({
+    steps,
+    status,
+    proposal,
+}: Pick<TicketView, 'steps' | 'status'> & { proposal?: TicketView['proposal'] }): PathNode[] {
+    // Only a ticket with a proposed action has the approval on its path
+    const main: StepName[] = proposal || steps.some((step) => step.name === 'change') ? [...MAIN, 'change'] : MAIN;
     const ran: PathNode[] = steps.map((step) => ({ name: step.name, state: 'done', step }));
     const path = ran.filter((node) => node.name !== 'handoff');
     const handoff = ran.find((node) => node.name === 'handoff');
-    const next = nextStep(steps);
+    const next = nextStep(steps, main);
     const active = status === 'running' ? next : undefined;
 
     let rest: StepName[] = [];
-    if (status === 'done') rest = MAIN.filter((name) => !steps.some((step) => step.name === name));
-    else if (next && next !== 'handoff') rest = MAIN.slice(MAIN.indexOf(next));
+    if (status === 'done') rest = main.filter((name) => !steps.some((step) => step.name === name));
+    else if (next && next !== 'handoff') rest = main.slice(main.indexOf(next));
     for (const name of rest) {
         path.push({ name, state: status === 'done' ? 'skipped' : name === active ? 'active' : 'waiting' });
     }
@@ -105,6 +112,9 @@ export function news(before: TicketView, after: TicketView): string[] {
     const lines = after.steps
         .slice(before.steps.length)
         .map(({ name, result }) => `${STEP_LABELS[name]} finished: ${result}`);
+    if (after.status === 'waiting' && before.status !== 'waiting') {
+        lines.push(`The ticket waits for approval. The draft reply: ${after.reply}`);
+    }
     if (after.status === 'done' && before.status !== 'done' && after.reply !== null) {
         lines.push(`The reply has arrived: ${after.reply}`);
     }

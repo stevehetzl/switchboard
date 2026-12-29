@@ -177,7 +177,7 @@ test('the browser is given only the fields of the view', async () => {
     const fields = 'costUsd outcome proposal reply side status steps text tokensIn tokensOut totalMs';
     assert.deepEqual(Object.keys(view).sort(), fields.split(' '));
     for (const step of view.steps) assert.deepEqual(Object.keys(step), ['name', 'result', 'ms', 'call']);
-    assert.equal(view.status, 'done');
+    assert.equal(view.status, 'waiting');
     assert.equal(view.reply, REPLY);
     assert.deepEqual([view.tokensIn, view.tokensOut, view.costUsd], [30, 15, 0.003]);
 });
@@ -302,12 +302,12 @@ test('an interrupted run is picked up again once its lease has ended', async () 
     await pickUp(web, sent.runId);
     assert.deepEqual(web.asked, ['sort', 'draft', 'draft', 'check']);
     const { view } = await findTicket(tickets, sent.cookie, sent.id);
-    assert.equal(view.status, 'done');
+    assert.equal(view.status, 'waiting');
     assert.equal(view.reply, REPLY);
-    assert.equal(view.totalMs, 61_000);
+    assert.equal(view.totalMs, null);
     assert.deepEqual(view.steps.slice(0, 4), halfway.steps);
 
-    // A run that is done is left alone
+    // A run that waits is left alone
     await pickUp(web, sent.runId);
     assert.equal(web.asked.length, 4);
 });

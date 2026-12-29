@@ -36,6 +36,22 @@ limits are in `lib/limits.ts`: 1,000 characters a ticket, 10 tickets an hour fro
 in 24 hours for the site. The address is taken from `x-real-ip` or `x-forwarded-for`, which Vercel
 sets itself; on another host, the proxy in front must set them, or a visitor could choose their own.
 
+## Approval
+
+A refund or a cancellation that the policy allows pauses the run, and the pause is saved, so it can be
+picked up days later. The ticket page shows the proposed action, the policy's reason and the draft
+reply, with **Approve**, **Edit the reply** and **Decline**. The visitor who sent the ticket decides,
+or the owner; a ticket is decided once (`POST /api/tickets/<id>/decision`).
+
+- Approving applies the policy again, to the dates the ticket was answered with. If it no longer
+  allows the change, nothing is done and the reply says so.
+- The reply that is sent is the approved one, edited or not, with a line under it, written by code,
+  that says what was done. An edited reply has to pass the same check in code as a draft. A decline
+  gets a reply written by code.
+- The shop's data is shared and stays as it is. A change is a row of `order_changes`, which only the
+  lookups of its own ticket see.
+- The total time on the page leaves out the wait for the decision.
+
 ## Owner sign-in
 
 The owner signs in with GitHub. Signed in, they see all tickets on `/tickets` and have no limit on how
@@ -66,7 +82,7 @@ session.
 ## The support graph
 
 `lib/graph/` takes a ticket through rules, sort, look up, policy, draft and check, and ends with a
-reply, a proposed refund or cancellation that waits for approval, or a person. To run one ticket and
+reply or a person. A proposed refund or cancellation pauses it (see Approval). To run one ticket and
 see each step (the side is `cloud` unless you say `mini`; the settings are under Models):
 
 ```sh
@@ -77,7 +93,8 @@ npm run ticket -- "Where is order A1036?" --side mini
 
 One Postgres database holds the shop, the tickets, their runs and LangGraph's saved state. Set
 `DATABASE_URL` (in `.env.local`, which git ignores), then make it ready. This is safe to run again;
-it replaces the shop's rows with what `data/` says.
+it replaces the shop's rows with what `data/` says. Run it again when a new version changes
+`db/schema.sql`: until then the site says that the demo isn't set up.
 
 ```sh
 npm run db:setup

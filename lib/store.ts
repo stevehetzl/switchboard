@@ -2,9 +2,10 @@
 // that are not done. Whoever works on a run holds a lease on it: claiming gives one, it ends unless it
 // is renewed, and every write of a worker is refused once it no longer holds it. All times are the
 // database's, so that two machines with different clocks agree on when a lease ends.
+import type { Action, Change } from './changes.ts';
 import { transaction } from './db.ts';
 import type { Database, Queryable } from './db.ts';
-import type { Outcome, Proposal, Step } from './graph/index.ts';
+import type { Approval, Outcome, Proposal, Step } from './graph/index.ts';
 import type { Side } from './model.ts';
 
 export interface Ticket {
@@ -20,7 +21,8 @@ export interface Run {
     ticketId: string;
     side: Side;
     model: string;
-    status: 'queued' | 'running' | 'done';
+    // 'waiting' is for approval: it holds no lease and no claim takes it
+    status: 'queued' | 'running' | 'waiting' | 'done';
     createdAt: Date;
     startedAt: Date | null;
     finishedAt: Date | null;
@@ -31,6 +33,10 @@ export interface Run {
     outcome: Outcome | null;
     reply: string | null;
     proposal: Proposal | null;
+    review: Review | null;
+    approval: Approval | null;
+    pausedAt: Date | null;
+    decidedAt: Date | null;
     leaseHolder: string | null;
     leaseUntil: Date | null;
 }
@@ -58,6 +64,15 @@ export interface Ending {
     reply: string | null;
     proposal: Proposal | null;
 }
+
+// What an edited reply is checked against
+export interface Review {
+    facts: string[];
+    language: string;
+}
+
+// Where a run stands as it pauses for approval. The reply is the draft.
+export type Pause = Ending & { review: Review };
 
 // A ticket as it was sent, and the side and model of its first run
 export interface Sending {
@@ -89,7 +104,8 @@ const TICKET = 'id, text, visitor_id as "visitorId", status, created_at as "crea
 const RUN = `runs.id, runs.ticket_id as "ticketId", runs.side, runs.model, runs.status,
     runs.created_at as "createdAt", runs.started_at as "startedAt", runs.finished_at as "finishedAt",
     runs.tokens_in as "tokensIn", runs.tokens_out as "tokensOut", runs.cost_usd as "costUsd",
-    runs.steps, runs.outcome, runs.reply, runs.proposal,
+    runs.steps, runs.outcome, runs.reply, runs.proposal, runs.review, runs.approval,
+    runs.paused_at as "pausedAt", runs.decided_at as "decidedAt",
     runs.lease_holder as "leaseHolder", runs.lease_until as "leaseUntil"`;
 
 // The lease of $1 and $2 is still held
@@ -123,6 +139,16 @@ const LIST = `select tickets.id, tickets.text, tickets.created_at as "createdAt"
     ) latest on true
     order by tickets.created_at desc, tickets.id desc
     limit $1 offset $2`;
+
+const CHANGES = `select action, order_id as "orderId", amount_cents as "amountCents", created_at as "at"
+    from order_changes where ticket_id = $1 order by created_at`;
+
+// Nothing on a second time, nor when the ticket's order was changed by another run
+const CHANGE = `insert into order_changes (run_id, action, ticket_id, order_id, amount_cents)
+    select id, $2, ticket_id, $3, $4 from runs where id = $1
+    on conflict do nothing returning run_id`;
+
+const CHANGED = 'select run_id from order_changes where run_id = $1 and action = $2';
 
 const UUID =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -267,6 +293,58 @@ export function createStore(db: Database) {
                 [lease.runId, lease.token, ...progress(steps)],
             );
             return rows.length > 0;
+        },
+
+        // Gives up the lease and leaves the run waiting for approval. False, with nothing written, when
+        // the lease is lost.
+        async pause(lease: Lease, { steps, outcome, reply, proposal, review }: Pause): Promise<boolean> {
+            const { rows } = await db.query(
+                `update runs set status = 'waiting', paused_at = now(), steps = $3, tokens_in = $4,
+                    tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9, review = $10,
+                    lease_holder = null, lease_token = null, lease_until = null
+                where ${HELD} returning id`,
+                [
+                    lease.runId,
+                    lease.token,
+                    ...progress(steps),
+                    outcome,
+                    reply === null ? null : clean(reply),
+                    proposal === null ? null : json(proposal),
+                    json(review),
+                ],
+            );
+            return rows.length > 0;
+        },
+
+        // Puts a waiting run back in the queue with what was decided. One statement, so that only the
+        // first of two decisions counts: false for any other.
+        async decide(runId: string, approval: Approval): Promise<boolean> {
+            const { rows } = await db.query(
+                `update runs set status = 'queued', approval = $2, decided_at = now()
+                where id = $1 and status = 'waiting' returning id`,
+                [runId, json(approval)],
+            );
+            return rows.length > 0;
+        },
+
+        // The approved changes that a ticket's lookups see
+        async ticketChanges(ticketId: string): Promise<Change[]> {
+            return (await db.query<Change>(CHANGES, [ticketId])).rows;
+        },
+
+        async hasChange(runId: string, action: Action): Promise<boolean> {
+            return (await db.query(CHANGED, [runId, action])).rows.length > 0;
+        },
+
+        // Writes a run's change to an order, once. False when another run of the ticket changed the order.
+        // Refused when the lease is lost.
+        async makeChange(lease: Lease, { action, orderId, amountCents }: Omit<Change, 'at'>): Promise<boolean> {
+            return transaction(db, async (connection) => {
+                await holdLease(connection, lease);
+                const made = await connection.query(CHANGE, [lease.runId, action, orderId, amountCents]);
+                if (made.rows.length > 0) return true;
+                return (await connection.query(CHANGED, [lease.runId, action])).rows.length > 0;
+            });
         },
 
         // Ends the run and its lease, and closes the ticket if this was its last open run. False, with

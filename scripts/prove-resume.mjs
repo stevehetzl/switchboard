@@ -1,6 +1,7 @@
 // Proves that a run can be finished by another process. The first process claims a run and is killed
 // halfway, as the model is asked for a draft. The second waits for its lease to end, claims the run and
-// finishes it. They share nothing but the database. The model is fake, so nothing is paid for.
+// takes it to the pause for approval. The refund is then approved, and a third finishes the run. They
+// share nothing but the database. The model is fake, so nothing is paid for.
 // Run by hand, after `npm run db:setup`:
 //   node --env-file-if-exists=.env.local scripts/prove-resume.mjs
 import assert from 'node:assert/strict';
@@ -22,6 +23,8 @@ function fakeModel(phase) {
         async complete({ schema }) {
             const kind = schema === SORT_SCHEMA ? 'sort' : schema === CHECK_SCHEMA ? 'check' : 'draft';
             console.log(`  the ${phase} process asks the model: ${kind}`);
+            // Nothing is asked after the approval
+            if (phase === 'third') throw new Error('The model was asked after the approval');
             if (phase === 'first' && kind === 'draft') {
                 // The steps so far are written to the run while a real model would be thinking
                 await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -41,7 +44,7 @@ function fakeModel(phase) {
     };
 }
 
-// One of the two processes. All it is told is which run.
+// One of the three processes. All it is told is which run.
 async function work(phase, runId) {
     const db = openDatabase(process.env);
     try {
@@ -83,17 +86,34 @@ async function prove() {
         assert.equal(halfway.status, 'running');
         console.log(`Stopped after: ${halfway.steps.map((step) => step.name).join(', ')}`);
 
-        assert.equal(start('second').status, 0, 'the second process did not finish the run');
-        const done = await store.findRun(run.id);
-        assert.equal(done.status, 'done');
-        assert.equal(done.reply, REPLY);
-        assert.deepEqual(done.proposal, { action: 'refund', orderId: 'A1042', amountCents: 2800 });
-        const names = done.steps.map((step) => step.name);
-        assert.deepEqual(names, ['rules', 'sort', 'lookup', 'policy', 'draft', 'check']);
+        assert.equal(start('second').status, 0, 'the second process did not take the run to the pause');
+        const waiting = await store.findRun(run.id);
+        assert.equal(waiting.status, 'waiting');
+        assert.equal(waiting.leaseHolder, null);
+        assert.equal(waiting.reply, REPLY);
+        const { reason, ...proposed } = waiting.proposal;
+        assert.deepEqual(proposed, { action: 'refund', orderId: 'A1042', amountCents: 2800 });
+        assert.match(reason, /within the 30 days/);
+        const asked = waiting.steps.map((step) => step.name);
+        assert.deepEqual(asked, ['rules', 'sort', 'lookup', 'policy', 'draft', 'check']);
         // The steps before the stop are the first process's own, not done again
         assert.ok(halfway.steps.length > 0, 'nothing was saved before the stop');
-        assert.deepEqual(done.steps.slice(0, halfway.steps.length), halfway.steps);
-        console.log(`Finished: ${names.join(', ')}. A run was resumed by another process.`);
+        assert.deepEqual(waiting.steps.slice(0, halfway.steps.length), halfway.steps);
+
+        assert.equal(await store.decide(run.id, { decision: 'approve' }), true);
+        assert.equal(start('third').status, 0, 'the third process did not finish the run');
+        const done = await store.findRun(run.id);
+        assert.equal(done.status, 'done');
+        assert.equal(done.reply, `${REPLY}\n\nUpdate: this was approved, and we have refunded $28 for order A1042.`);
+        const names = done.steps.map((step) => step.name);
+        assert.deepEqual(names, [...asked, 'change']);
+        assert.deepEqual(done.steps.slice(0, asked.length), waiting.steps);
+        const changes = await store.ticketChanges(ticket.id);
+        assert.deepEqual(
+            changes.map(({ action, orderId, amountCents }) => ({ action, orderId, amountCents })),
+            [proposed],
+        );
+        console.log(`Finished: ${names.join(', ')}. A run was resumed by other processes.`);
     } finally {
         if (run) await createCheckpointer(db).deleteThread(run.id);
         if (ticket) await db.query('delete from tickets where id = $1', [ticket.id]);

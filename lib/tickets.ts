@@ -1,9 +1,11 @@
 // What the web side does with tickets: take one, show one to the visitor who sent it or to the owner,
-// and work on its run. It knows nothing of Next.js or Vercel: the routes call it.
+// take their decision on it, and work on its run. It knows nothing of Next.js or Vercel: the routes call it.
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import type { AuthConfig } from './auth.ts';
-import { LIMIT_MESSAGES, LIMITS } from './limits.ts';
-import type { ModelClient } from './model.ts';
+import { checkReply } from './graph/check.ts';
+import type { Approval } from './graph/index.ts';
+import { DECISION_MESSAGES, LIMIT_MESSAGES, LIMITS } from './limits.ts';
+import type { ModelClient, Side } from './model.ts';
 import type { TicketView } from './progress.ts';
 import { carryOut, LEASE_SECONDS } from './run.ts';
 import type { Clock, Shop } from './shop.ts';
@@ -51,7 +53,9 @@ export async function sendTicket(
 
 // Only the fields that are named here reach the browser
 function viewOf(ticket: Ticket, run: Run): TicketView {
-    const { side, status, steps, outcome, reply, proposal, createdAt, finishedAt } = run;
+    const { side, status, steps, outcome, reply, proposal, createdAt, finishedAt, pausedAt, decidedAt } = run;
+    // The wait for a person is not the ticket's own time
+    const waited = pausedAt && decidedAt ? decidedAt.getTime() - pausedAt.getTime() : 0;
     return {
         text: ticket.text,
         side,
@@ -59,9 +63,14 @@ function viewOf(ticket: Ticket, run: Run): TicketView {
         steps: steps.map(({ name, result, ms, call }) => ({ name, result, ms, call })),
         outcome,
         reply,
-        proposal,
-        // From Send to the end
-        totalMs: finishedAt ? finishedAt.getTime() - createdAt.getTime() : null,
+        proposal: proposal && {
+            action: proposal.action,
+            orderId: proposal.orderId,
+            amountCents: proposal.amountCents,
+            reason: proposal.reason,
+        },
+        // From Send to the end, without the wait for approval
+        totalMs: finishedAt ? finishedAt.getTime() - createdAt.getTime() - waited : null,
         tokensIn: run.tokensIn,
         tokensOut: run.tokensOut,
         costUsd: run.costUsd,
@@ -86,6 +95,48 @@ export async function findTicket(
     if (!own && !owner) return undefined;
     const run = (await store.ticketRuns(ticket.id)).at(-1);
     return run && { view: viewOf(ticket, run), run, own };
+}
+
+export type Decided = { status: 202; runId: string; side: Side } | { status: 400 | 404 | 409; error: string };
+
+export interface Deciding {
+    // The visitor's cookie, and the owner's
+    cookie?: string;
+    session?: string;
+    id: string;
+    decision: unknown;
+    reply?: unknown;
+}
+
+// Approves or declines what a ticket's run proposes, for the visitor who sent it or for the owner, and
+// puts the run back in the queue. Only the decision and an edited reply are taken: the action and the
+// amount are the ones the run saved.
+export async function decideTicket(
+    tickets: Pick<Tickets, 'store' | 'secret' | 'auth'>,
+    { cookie, session, id, decision, reply }: Deciding,
+): Promise<Decided> {
+    const found = await findTicket(tickets, cookie, id, session);
+    if (!found) return { status: 404, error: DECISION_MESSAGES.ticket };
+    const { run } = found;
+    if (run.status !== 'waiting') {
+        return { status: 409, error: run.approval ? DECISION_MESSAGES.decided : DECISION_MESSAGES.nothing };
+    }
+    if (decision !== 'approve' && decision !== 'decline') return { status: 400, error: DECISION_MESSAGES.decision };
+
+    const approval: Approval = { decision };
+    // A decline has a reply of its own, so an edit goes with an approval only
+    if (decision === 'approve' && reply !== undefined) {
+        // A form can send a line's end as two characters
+        const edited = typeof reply === 'string' ? reply.replaceAll('\0', '').replaceAll('\r\n', '\n').trim() : '';
+        if (!edited) return { status: 400, error: DECISION_MESSAGES.emptyReply };
+        if (edited.length > LIMITS.replyCharacters) return { status: 400, error: DECISION_MESSAGES.longReply };
+        const problem = checkReply(edited, run.review!.facts, run.review!.language);
+        if (problem) return { status: 400, error: problem };
+        approval.reply = edited;
+    }
+    // Another decision may have come since the run was read
+    if (!(await tickets.store.decide(run.id, approval))) return { status: 409, error: DECISION_MESSAGES.decided };
+    return { status: 202, runId: run.id, side: run.side };
 }
 
 export const PAGE_SIZE = 100;

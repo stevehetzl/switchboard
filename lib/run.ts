@@ -1,8 +1,11 @@
 // Carries out a claimed run: the graph, with the run's id as its thread, while the lease is renewed.
-// A run that was claimed before carries on from its last saved step.
-import type { BaseCheckpointSaver } from '@langchain/langgraph';
+// A run that was claimed before carries on from its last saved step. It ends finished, or waiting for
+// approval, and is claimed once more when that was decided.
+import { Command } from '@langchain/langgraph';
+import type { BaseCheckpointSaver, StateSnapshot } from '@langchain/langgraph';
+import { ticketShop } from './changes.ts';
 import { createSupportGraph } from './graph/index.ts';
-import type { TicketState } from './graph/index.ts';
+import type { Approval, TicketState } from './graph/index.ts';
 import type { ModelClient } from './model.ts';
 import type { Clock, Shop } from './shop.ts';
 import { LeaseLost } from './store.ts';
@@ -21,28 +24,51 @@ export interface RunDependencies {
     leaseSeconds?: number;
 }
 
+const isPaused = (saved: StateSnapshot) => saved.tasks.some((task) => task.interrupts.length > 0);
+
 export async function carryOut({ run, text, lease }: Claimed, dependencies: RunDependencies): Promise<TicketState> {
-    const { store, leaseSeconds = LEASE_SECONDS, ...graphDependencies } = dependencies;
+    const { store, shop, leaseSeconds = LEASE_SECONDS, ...graphDependencies } = dependencies;
     // A renewal that fails is tried again at the next one. A lease that is lost stops the run at its
     // next write.
     const renewal = setInterval(() => store.renew(lease, leaseSeconds).catch(() => {}), (leaseSeconds * 1000) / 3);
     try {
-        const graph = createSupportGraph(graphDependencies);
+        const graph = createSupportGraph({
+            ...graphDependencies,
+            shop: ticketShop(shop, () => store.ticketChanges(run.ticketId)),
+            changes: {
+                made: (action) => store.hasChange(run.id, action),
+                make: (change) => store.makeChange(lease, change),
+            },
+        });
         const config = { configurable: { thread_id: run.id } };
         const saved = await graph.getState(config);
-        // With an outcome, the graph reached its end and only the run is left to finish. An empty
-        // `next` doesn't say that: it is also empty when a step's writes were saved and no more.
-        if (!(saved.values as Partial<TicketState>).outcome) {
+        // With an outcome other than the wait for approval, the graph reached its end and only the run
+        // is left to finish. An empty `next` doesn't say that: it is also empty when a step's writes
+        // were saved and no more.
+        const { outcome: reached } = saved.values as Partial<TicketState>;
+        const ended = reached && reached !== 'needs_approval';
+        // A paused graph goes on only with a decision
+        const paused = isPaused(saved);
+        if (!ended && (!paused || run.approval)) {
             // Null carries on from the saved state. Each step is saved before the next one starts.
-            const input = saved.createdAt ? null : { ticket: text };
+            const begun = saved.createdAt ? null : { ticket: text };
+            // A resume names no step to go to
+            const resume = new Command<Approval | null, Record<string, unknown>, never>({ resume: run.approval });
+            const input = paused ? resume : begun;
             const options = { ...config, streamMode: 'values' as const, durability: 'sync' as const };
             for await (const state of await graph.stream(input, options)) {
-                if (!(await store.saveSteps(lease, state.steps ?? []))) throw new LeaseLost(run.id);
+                // The pause is told as a chunk of its own, which has no steps
+                if (state.steps && !(await store.saveSteps(lease, state.steps))) throw new LeaseLost(run.id);
             }
         }
-        const state = (await graph.getState(config)).values as TicketState;
-        const { steps, outcome, reply, proposal } = state;
-        if (!(await store.finish(lease, { steps, outcome, reply, proposal }))) throw new LeaseLost(run.id);
+        const last = await graph.getState(config);
+        const state = last.values as TicketState;
+        const { steps, outcome, reply, proposal, facts, language } = state;
+        const ending = { steps, outcome, reply, proposal };
+        const written = isPaused(last)
+            ? await store.pause(lease, { ...ending, review: { facts, language } })
+            : await store.finish(lease, ending);
+        if (!written) throw new LeaseLost(run.id);
         return state;
     } finally {
         clearInterval(renewal);
