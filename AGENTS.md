@@ -29,6 +29,9 @@ Decided by the owner:
 - **A visitor** is a random id in a signed cookie, and sees only the tickets sent with it. The limits
   are 1,000 characters a ticket, 10 tickets an hour from one address (kept only as a keyed hash) and
   100 in any 24 hours for the site.
+- **The owner** signs in with GitHub and is known by the account's numeric id. They see all tickets
+  and have no limit on how many they send, and theirs don't count toward the site's 100. The 1,000
+  characters and OpenRouter's credit limit still hold.
 - **Scorecards** go to agent-console (https://github.com/stevehetzl/agent-console), not to a page here.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving

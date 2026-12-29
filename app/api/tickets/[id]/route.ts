@@ -1,7 +1,8 @@
-// A ticket's progress, for the visitor who sent it. Asking also picks up a run that was interrupted.
+// A ticket's progress, for the visitor who sent it or the owner. Asking also picks up a run that was interrupted.
 import { after, NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { logError, openDemo } from '@/lib/demo.ts';
+import { SESSION_COOKIE } from '@/lib/session.ts';
 import { NOT_SET_UP } from '@/lib/setup.ts';
 import { findTicket, pickUp } from '@/lib/tickets.ts';
 import { VISITOR_COOKIE } from '@/lib/visitor.ts';
@@ -16,7 +17,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     try {
         const demo = openDemo();
         if (!demo) return reply({ error: NOT_SET_UP }, 503);
-        const found = await findTicket(demo, request.cookies.get(VISITOR_COOKIE)?.value, id);
+        const visitor = request.cookies.get(VISITOR_COOKIE)?.value;
+        const found = await findTicket(demo, visitor, id, request.cookies.get(SESSION_COOKIE)?.value);
         if (!found) return reply({ error: 'There is no such ticket.' }, 404);
         const { run, view } = found;
         // The claim takes nothing while another holds the run's lease. A mini run is the worker's.

@@ -31,10 +31,37 @@ Without them the page says that the demo isn't set up yet.
 - `VISITOR_SECRET`: a long random string (`openssl rand -hex 32`). It signs the visitor's cookie and
   keys the hash of their address. Changing it hides earlier tickets from those who sent them.
 
-A visitor sees only the tickets sent with their cookie. The limits are in `lib/limits.ts`: 1,000
-characters a ticket, 10 tickets an hour from one address and 100 in 24 hours for the site. The
-address is taken from `x-real-ip` or `x-forwarded-for`, which Vercel sets itself; on another host, the
-proxy in front must set them, or a visitor could choose their own.
+A visitor sees only the tickets sent with their cookie (the owner sees all of them, below). The
+limits are in `lib/limits.ts`: 1,000 characters a ticket, 10 tickets an hour from one address and 100
+in 24 hours for the site. The address is taken from `x-real-ip` or `x-forwarded-for`, which Vercel
+sets itself; on another host, the proxy in front must set them, or a visitor could choose their own.
+
+## Owner sign-in
+
+The owner signs in with GitHub. Signed in, they see all tickets on `/tickets` and have no limit on how
+many they send; theirs don't count toward the site's limit. A ticket is still at most 1,000
+characters, and OpenRouter's credit limit still holds. There are no accounts for visitors.
+
+Sign-in asks GitHub for no scope, only the public profile, and doesn't keep GitHub's token. The
+session is a signed cookie that lasts 7 days.
+
+To set it up, make an OAuth app on GitHub: Settings › Developer settings › OAuth Apps › New OAuth
+App. Give it the site's address as the homepage URL, and that address followed by `/auth/callback`
+as the authorization callback URL (locally, `http://localhost:3000/auth/callback`; an OAuth app has
+one callback URL, so local use needs an app of its own). Then generate a client secret, and set these
+in `.env.local` or in Vercel:
+
+| Variable | What it is |
+| --- | --- |
+| `GITHUB_CLIENT_ID` | The OAuth app's client ID |
+| `GITHUB_CLIENT_SECRET` | The OAuth app's client secret |
+| `SESSION_SECRET` | A random string of at least 32 characters that signs sessions (`openssl rand -hex 32` makes one) |
+| `OWNER_GITHUB_ID` | The numeric id of the owner's account, not the login, which can change hands: the `id` at `https://api.github.com/users/<login>` |
+
+With any of them missing or unusable there is no sign-in: the link is hidden, `/auth/github`,
+`/auth/callback`, `/auth/signout` and `/tickets` answer 404, and the rest of the site works as
+before. Signing out removes the cookie from that browser; changing `SESSION_SECRET` ends every
+session.
 
 ## The support graph
 

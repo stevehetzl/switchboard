@@ -1,5 +1,6 @@
 // What the web side is given, made from the environment: the store, the secret and
 // a worker over the real database and models.
+import { readAuthConfig } from './auth.ts';
 import { leasedCheckpointer } from './checkpointer.ts';
 import { DatabaseError, openDatabase } from './db.ts';
 import { createModel, sideSettings } from './model.ts';
@@ -21,6 +22,7 @@ function create(env: Env): Demo {
         store,
         secret: env.VISITOR_SECRET!.trim(),
         model: settings.model,
+        auth: readAuthConfig(env),
         worker: {
             store,
             clock,
