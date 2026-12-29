@@ -8,9 +8,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\"",
+    "ticket": "node --env-file-if-exists=.env.local scripts/ticket.mjs"
   },
   "dependencies": {
+    "@langchain/core": "1.5.7",
+    "@langchain/langgraph": "1.8.2",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -1,0 +1,289 @@
+// The support agent's graph: rules, sort, look up, policy, draft and check, ending in a reply, a
+// proposed action that waits for approval, or a person. It knows nothing about where it runs: the
+// model client, the shop, the clock and the checkpointer are passed in.
+//
+// One thread of the checkpointer is one ticket. Each step's change is saved as plain data.
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import type { BaseCheckpointSaver } from '@langchain/langgraph';
+import { ModelError } from '../model.ts';
+import type { ModelClient, ModelResult, Side } from '../model.ts';
+import { decide, dollars } from '../policy.ts';
+import type { Ask, Decision } from '../policy.ts';
+import type { Clock, Order, Shop } from '../shop.ts';
+import { checkReply } from './check.ts';
+import { lookUp, policyFact } from './facts.ts';
+import type { Category } from './facts.ts';
+import { CATEGORIES, CHECK_SCHEMA, SORT_SCHEMA, checkMessages, draftMessages, sortMessages } from './prompts.ts';
+import { claimsDamage, findDanger, orderIdIn } from './rules.ts';
+
+export const DRAFTS = 2;
+
+// Sent when a ticket goes to a person. Code writes it, so it says nothing that wasn't looked up.
+export const HOLDING_REPLY = {
+    en: 'Thank you for your message. A person from our team will read it and write back to you.',
+    es: 'Gracias por su mensaje. Una persona de nuestro equipo lo leerá y le responderá.',
+};
+
+export type StepName = 'rules' | 'sort' | 'lookup' | 'policy' | 'draft' | 'check' | 'handoff';
+export type Outcome = 'replied' | 'needs_approval' | 'person';
+
+export interface Call {
+    side: Side;
+    model: string;
+    tokensIn: number | null;
+    tokensOut: number | null;
+    costUsd: number | null;
+}
+
+export interface Step {
+    name: StepName;
+    // One line
+    result: string;
+    // When the step started, and how long it took
+    at: string;
+    ms: number;
+    // The step's model call, if it made one that answered
+    call: Call | null;
+}
+
+export interface Sorted {
+    category: Category;
+    orderId: string | null;
+    language: string;
+    needsPerson: boolean;
+}
+
+export interface Proposal {
+    action: Ask['kind'];
+    orderId: string;
+    amountCents: number;
+}
+
+export interface GraphDependencies {
+    model: ModelClient;
+    shop: Shop;
+    clock: Clock;
+    checkpointer?: BaseCheckpointSaver;
+}
+
+function value<T>(initial: T) {
+    return Annotation<T>({ reducer: (_, next) => next, default: () => initial });
+}
+
+const State = Annotation.Root({
+    ticket: Annotation<string>(),
+    language: value('en'),
+    sorted: value<Sorted | null>(null),
+    order: value<Order | null>(null),
+    facts: value<string[]>([]),
+    decision: value<Decision | null>(null),
+    draftText: value(''),
+    attempts: value(0),
+    // Why the last draft failed the check
+    rejected: value<string | null>(null),
+    // Why the ticket goes to a person. Setting it sends the ticket there.
+    personReason: value<string | null>(null),
+    outcome: value<Outcome | null>(null),
+    proposal: value<Proposal | null>(null),
+    reply: value<string | null>(null),
+    steps: Annotation<Step[]>({ reducer: (steps, more) => steps.concat(more), default: () => [] }),
+});
+
+export type TicketState = typeof State.State;
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 200);
+
+const actionFor = (category: Category): Ask['kind'] | null =>
+    category === 'refund' || category === 'cancel' ? category : null;
+
+const callOf = ({ side, model, tokensIn, tokensOut, costUsd }: ModelResult<unknown>): Call => ({
+    side,
+    model,
+    tokensIn,
+    tokensOut,
+    costUsd,
+});
+
+// The model is not trusted to have kept to the schema: anything unexpected takes the careful value
+function toSorted(ticket: string, answer: unknown): Sorted {
+    const said = (answer ?? {}) as Record<string, unknown>;
+    const language = typeof said.language === 'string' ? said.language.trim().toLowerCase().split('-')[0] : '';
+    return {
+        category: CATEGORIES.find((c) => c === said.category) ?? 'other',
+        orderId: orderIdIn(ticket, said.orderId),
+        language: /^[a-z]{2}$/.test(language) ? language : 'en',
+        needsPerson: said.needsPerson !== false,
+    };
+}
+
+export function createSupportGraph({ model, shop, clock, checkpointer }: GraphDependencies) {
+    function timer(name: StepName) {
+        const started = clock();
+        return (result: string, call: Call | null = null): Step[] => [
+            { name, result: oneLine(result), at: started.toISOString(), ms: clock().getTime() - started.getTime(), call },
+        ];
+    }
+
+    // A model that fails leaves the ticket to a person. Any other error stops the run.
+    function failed(step: ReturnType<typeof timer>, error: unknown) {
+        if (!(error instanceof ModelError)) throw error;
+        const status = error.status ? ` ${error.status}` : '';
+        const personReason = `The ${error.side} model call failed (${error.kind}${status}).`;
+        return { personReason, steps: step(personReason) };
+    }
+
+    function rules({ ticket }: TicketState) {
+        const step = timer('rules');
+        const alarm = findDanger(ticket);
+        if (!alarm) return { steps: step('No danger words') };
+        const personReason = `Danger word "${alarm.word}" (${alarm.danger}): a person handles this.`;
+        return { language: alarm.language, personReason, steps: step(personReason) };
+    }
+
+    async function sort({ ticket }: TicketState) {
+        const step = timer('sort');
+        try {
+            const result = await model.complete({ messages: sortMessages(ticket), schema: SORT_SCHEMA, maxTokens: 200 });
+            const sorted = toSorted(ticket, result.answer);
+            const { category, orderId, language, needsPerson } = sorted;
+            const person = needsPerson ? ', needs a person' : '';
+            const summary = `${category}, ${orderId ? `order ${orderId}` : 'no order'}, language ${language}${person}`;
+            return {
+                sorted,
+                language,
+                personReason: needsPerson ? 'The sort says that a person is needed.' : null,
+                steps: step(summary, callOf(result)),
+            };
+        } catch (error) {
+            return failed(step, error);
+        }
+    }
+
+    async function lookup({ ticket, sorted }: TicketState) {
+        const step = timer('lookup');
+        const { category, orderId } = sorted!;
+        const damaged = claimsDamage(ticket);
+        const { order, facts, summary } = await lookUp(shop, clock, { ticket, category, orderId, damaged });
+        return { order, facts, steps: step(summary) };
+    }
+
+    function policy({ ticket, sorted, order, facts }: TicketState) {
+        const step = timer('policy');
+        const kind = actionFor(sorted!.category);
+        if (!kind || !order) return { steps: step('Nothing for the policy to decide') };
+        const ask: Ask = kind === 'refund' ? { kind, damaged: claimsDamage(ticket) } : { kind };
+        const decision = decide(order, ask, clock());
+        const { outcome, amountCents, reason } = decision;
+        const what = kind === 'refund' ? 'Refund' : 'Cancellation';
+        const result =
+            outcome === 'allowed'
+                ? `${what} allowed, ${dollars(amountCents)} paid back. ${reason}`
+                : `${what} ${outcome === 'refused' ? 'refused' : 'needs a person'}. ${reason}`;
+        return {
+            decision,
+            facts: [...facts, policyFact(kind, decision)],
+            personReason: outcome === 'needs_person' ? reason : null,
+            steps: step(result),
+        };
+    }
+
+    async function draft({ ticket, facts, language, attempts, draftText, rejected }: TicketState) {
+        const step = timer('draft');
+        const before = rejected ? { reply: draftText, problem: rejected } : undefined;
+        try {
+            const result = await model.complete({
+                messages: draftMessages(ticket, facts, language, before),
+                maxTokens: 500,
+            });
+            const text = result.answer.trim();
+            const words = text.split(/\s+/).length;
+            return {
+                draftText: text,
+                attempts: attempts + 1,
+                steps: step(`Draft ${attempts + 1} of ${words} words`, callOf(result)),
+            };
+        } catch (error) {
+            return failed(step, error);
+        }
+    }
+
+    async function check({ draftText, facts, language, attempts, sorted, order, decision }: TicketState) {
+        const step = timer('check');
+        let problem = checkReply(draftText, facts, language);
+        let call: Call | null = null;
+        if (!problem) {
+            try {
+                const result = await model.complete({
+                    messages: checkMessages(draftText, facts),
+                    schema: CHECK_SCHEMA,
+                    maxTokens: 300,
+                });
+                call = callOf(result);
+                const said = (result.answer ?? {}) as { ok?: unknown; problem?: unknown };
+                if (said.ok !== true) {
+                    problem =
+                        typeof said.problem === 'string' && said.problem.trim()
+                            ? oneLine(said.problem)
+                            : 'The reply states something that is not in the facts.';
+                }
+            } catch (error) {
+                return failed(step, error);
+            }
+        }
+
+        if (problem) {
+            const last = attempts >= DRAFTS;
+            return {
+                rejected: problem,
+                personReason: last ? `The reply failed the check ${DRAFTS} times: ${problem}` : null,
+                steps: step(`Failed: ${problem}`, call),
+            };
+        }
+
+        // Only the policy's result can propose an action, and only code set it
+        const kind = actionFor(sorted!.category);
+        const proposal: Proposal | null =
+            kind && order && decision?.outcome === 'allowed'
+                ? { action: kind, orderId: order.id, amountCents: decision.amountCents }
+                : null;
+        const outcome: Outcome = proposal ? 'needs_approval' : 'replied';
+        return { rejected: null, outcome, proposal, reply: draftText, steps: step('Passed', call) };
+    }
+
+    function handoff({ language, personReason }: TicketState) {
+        const step = timer('handoff');
+        return {
+            outcome: 'person' as const,
+            proposal: null,
+            reply: language === 'es' ? HOLDING_REPLY.es : HOLDING_REPLY.en,
+            steps: step(`Handed to a person. ${personReason}`),
+        };
+    }
+
+    const orPerson =
+        <T extends string>(next: T) =>
+        ({ personReason }: TicketState) =>
+            personReason ? 'handoff' : next;
+
+    return new StateGraph(State)
+        .addNode('rules', rules)
+        .addNode('sort', sort)
+        .addNode('lookup', lookup)
+        .addNode('policy', policy)
+        .addNode('draft', draft)
+        .addNode('check', check)
+        .addNode('handoff', handoff)
+        .addEdge(START, 'rules')
+        .addConditionalEdges('rules', orPerson('sort'), ['sort', 'handoff'])
+        .addConditionalEdges('sort', orPerson('lookup'), ['lookup', 'handoff'])
+        .addEdge('lookup', 'policy')
+        .addConditionalEdges('policy', orPerson('draft'), ['draft', 'handoff'])
+        .addConditionalEdges('draft', orPerson('check'), ['check', 'handoff'])
+        .addConditionalEdges(
+            'check',
+            ({ personReason, outcome }: TicketState) => (personReason ? 'handoff' : outcome ? END : 'draft'),
+            ['draft', 'handoff', END],
+        )
+        .addEdge('handoff', END)
+        .compile({ checkpointer });
+}

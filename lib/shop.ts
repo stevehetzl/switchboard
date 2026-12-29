@@ -1,3 +1,4 @@
+import customerRows from '../data/customers.json' with { type: 'json' };
 import helpRows from '../data/help.json' with { type: 'json' };
 import orderRows from '../data/orders.json' with { type: 'json' };
 import productRows from '../data/products.json' with { type: 'json' };
@@ -41,6 +42,12 @@ export interface Product {
     description: string;
 }
 
+export interface Customer {
+    id: string;
+    name: string;
+    email: string;
+}
+
 export interface HelpPage {
     id: string;
     title: string;
@@ -49,6 +56,7 @@ export interface HelpPage {
 
 export interface Shop {
     findOrder(id: string): Promise<Order | undefined>;
+    findCustomer(id: string): Promise<Customer | undefined>;
     customerOrders(customerId: string): Promise<Order[]>;
     findProducts(words: string): Promise<Product[]>;
     findHelpPages(words: string): Promise<HelpPage[]>;
@@ -68,6 +76,7 @@ interface OrderRow {
     refundedCents?: number;
 }
 
+const customers: Customer[] = customerRows;
 const orders: OrderRow[] = orderRows;
 const products: Product[] = productRows;
 const helpPages: HelpPage[] = helpRows;
@@ -154,6 +163,10 @@ export function createFileShop(clock: Clock): Shop {
             const wanted = id.trim().toUpperCase();
             const row = orders.find((o) => o.id === wanted);
             return row && toOrder(row, clock);
+        },
+        async findCustomer(id) {
+            const customer = customers.find((c) => c.id === id);
+            return customer && structuredClone(customer);
         },
         async customerOrders(customerId) {
             return orders.filter((o) => o.customerId === customerId).map((o) => toOrder(o, clock));

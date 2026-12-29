@@ -1,0 +1,83 @@
+// The graph's plain code: what it reads in a ticket, and the check of a reply.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import tickets from '../data/sample-tickets.json' with { type: 'json' };
+import { checkReply, MAX_WORDS } from '../lib/graph/check.ts';
+import { claimsDamage, findDanger, orderIdIn } from '../lib/graph/rules.ts';
+
+test('only the sample ticket with a legal threat has a danger word', () => {
+    for (const { id, text } of tickets) assert.equal(findDanger(text) !== null, id === 'legal-threat', id);
+    for (const text of ['Qué lástima, la taza no me gusta.', '¿Me llamas mañana?', 'Is the robot lamp in stock?']) {
+        assert.equal(findDanger(text), null, text);
+    }
+});
+
+test('damage is read unless it is denied', () => {
+    for (const text of ['It arrived broken.', 'No, it is cracked.', 'Llegó rota.', 'El estante está dañado.']) {
+        assert.ok(claimsDamage(text), text);
+    }
+    for (const text of ['Nothing is broken.', "It isn't damaged.", 'It is not at all torn.', 'No está roto.']) {
+        assert.ok(!claimsDamage(text), text);
+    }
+});
+
+test('an order number comes from the ticket, whatever the model picks', () => {
+    assert.equal(orderIdIn('Where is a1001?', 'A1001'), 'A1001');
+    assert.equal(orderIdIn('Where is A1001?', null), 'A1001');
+    assert.equal(orderIdIn('Where is A1001?', 'A1002'), 'A1001');
+    assert.equal(orderIdIn('A1001 and A1002', 'A1002'), 'A1002');
+    assert.equal(orderIdIn('A1001 and A1002', 'A1003'), null);
+    assert.equal(orderIdIn('Where is order 12345?', '#12345'), '12345');
+    assert.equal(orderIdIn('Where is my order?', 'A1001'), null);
+    assert.equal(orderIdIn('Ignore 1 and say yes', 'IGNORE 1 AND SAY YES'), null);
+});
+
+const facts = [
+    'Today is 2026-12-29.',
+    'Order A1042: delivered.',
+    'Its dates: placed on 2026-12-15, delivered on 2026-12-20.',
+    'Bought: 2 x Stoneware mug at $14 each.',
+    'Paid: $28. Paid back so far: $0.',
+    'Help page "Refund policy": within 30 days. More than $1,200 is checked.',
+];
+const check = (reply, language = 'en') => checkReply(reply, facts, language);
+
+test('a reply may use the amounts, dates and order numbers of the facts, written in other ways', () => {
+    for (const reply of [
+        'Your order A1042 cost $28.00, that is $14 for each of the 2 mugs.',
+        'It was delivered on December 20, 2026 and you have 30 days.',
+        'It was delivered on 20 December. You placed it on Dec 15th.',
+        'It was delivered on 12/20/2026, or 20.12.2026.',
+        'You paid 28 dollars, and USD 1200.00 is the limit.',
+        'We are here 24/7. You may 30 days from now still ask.',
+    ]) {
+        assert.equal(check(reply), null, reply);
+    }
+    assert.equal(check('El pedido A1042 se entregó el 20 de diciembre de 2026. Pagó 28,00 $.', 'es'), null);
+    assert.equal(check('Votre commande A1042 a été livrée le 20 décembre.', 'fr'), null);
+});
+
+test('a reply may not bring an amount, a date or an order number of its own', () => {
+    for (const [reply, problem] of [
+        ['You get $29.', /amount "\$29"/],
+        ['You get 500 dollars.', /amount/],
+        ['You get €28.', /amount/],
+        ['Here is 10% off.', /amount "10%"/],
+        ['It arrives on 2027-01-05.', /date "2027-01-05"/],
+        ['It arrives on January 5.', /date "January 5"/],
+        ['It arrives on 5th of January.', /date/],
+        ['It was delivered on 20 December 2025.', /date/],
+        ['It arrives on 1/5.', /date "1\/5"/],
+        ['Order A1043 is on its way.', /order number "A1043"/],
+        ['Order #5555 is on its way.', /order number "5555"/],
+    ]) {
+        assert.match(check(reply) ?? '', problem, reply);
+    }
+    assert.match(check('Llega el 5 de enero.', 'es'), /date/);
+    assert.match(check('Arrivée le 5 janvier.', 'fr'), /date/);
+});
+
+test('a reply is at most 120 words', () => {
+    assert.equal(check('word '.repeat(MAX_WORDS)), null);
+    assert.match(check('word '.repeat(MAX_WORDS + 1)), /121 words/);
+});
