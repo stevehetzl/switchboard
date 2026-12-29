@@ -332,6 +332,12 @@ test("a mini ticket waits for the mini, also after the switch moved, and the web
     assert.deepEqual([claimed.run.id, claimed.run.model], [sent.runId, MODELS.mini]);
     db.checkIn({ ready: false, busy: true });
     assert.equal(await away(), null);
+    // Once its lease has ended no worker is on it, so it waits again
+    db.pass(60);
+    db.checkIn({ ready: false, busy: false });
+    assert.equal(await away(), 'not_ready');
+    db.checkIn({ ready: true, busy: false });
+    assert.equal(await away(), null);
     db.checkIn({ ready: true, busy: true }, ONLINE_SECONDS + 1);
     assert.equal(await away(), 'offline');
 

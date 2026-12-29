@@ -29,6 +29,8 @@ export function fakeStoreDatabase() {
     const shown = (run) => {
         const copy = structuredClone(run);
         delete copy.token;
+        // The lease's end is a time, as from the database
+        if (copy.leaseUntil !== null) copy.leaseUntil = new Date(copy.leaseUntil * 1000);
         return copy;
     };
 

@@ -109,7 +109,9 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
                       ? progress.OUTCOME_LABELS.needs_approval
                       : view.status === 'queued'
                         ? 'Waiting to start…'
-                        : 'Working on it…'}
+                        : view.miniAway
+                          ? 'Waiting for the Mac mini…'
+                          : 'Working on it…'}
             </p>
             <p role="status" className="warning">
                 {trouble}

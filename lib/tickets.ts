@@ -93,8 +93,9 @@ async function miniAwayFrom(store: Store, run: Run): Promise<TicketView['miniAwa
     if (run.side !== 'mini' || (run.status !== 'queued' && run.status !== 'running')) return null;
     const { checkIn, now } = await store.readSwitch();
     const state = miniState(checkIn, () => now);
-    // A run that a worker is on doesn't wait for the worker to be ready
-    return state === 'offline' || (state === 'not_ready' && run.status === 'queued') ? state : null;
+    // A run that a worker is on doesn't wait for the worker to be ready. Once its lease has ended, none is.
+    const onIt = run.status === 'running' && run.leaseUntil !== null && run.leaseUntil > now;
+    return state === 'offline' || (state === 'not_ready' && !onIt) ? state : null;
 }
 
 // The ticket with its latest run, for the visitor who sent it or for the owner. Undefined when there is
