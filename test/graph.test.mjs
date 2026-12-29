@@ -123,6 +123,54 @@ test('a refund the policy refuses is replied with no proposed action', async () 
     assert.match(model.calls[1].system, /Policy: no refund is allowed\. The order was delivered 45 days ago/);
 });
 
+test('a request for one item of several proposes a refund of that item only', async () => {
+    const reply = 'A refund of $14 is possible for order A1042. It waits for approval.';
+    const { state, model } = await run('Please refund one of the two mugs from A1042.', {
+        sort: sorted('refund', 'A1042'),
+        drafts: [reply],
+        checks: [pass],
+    });
+    assert.equal(state.outcome, 'needs_approval');
+    const { reason } = state.decision;
+    assert.deepEqual(state.proposal, { action: 'refund', orderId: 'A1042', amountCents: 1400, reason });
+    assert.match(model.calls[1].system, /part of the order only: 1 x Stoneware mug\./);
+    assert.match(model.calls[1].system, /Policy: a refund of \$14 is allowed\./);
+    assert.match(state.steps[3].result, /^Refund allowed, \$14 paid back for 1 x Stoneware mug\. /);
+});
+
+test('a part of an order over the limit for a person can be under it', async () => {
+    const script = { sort: sorted('refund', 'A1022'), drafts: ['It waits for approval.'], checks: [pass] };
+    const part = await run('Please refund the mug from order A1022.', script);
+    assert.deepEqual([part.state.proposal.amountCents, part.state.outcome], [1400, 'needs_approval']);
+    const whole = await run('Please refund order A1022.', { sort: sorted('refund', 'A1022') });
+    assert.deepEqual([whole.state.decision.amountCents, whole.state.outcome], [20300, 'person']);
+});
+
+test('when code can’t tell which part is meant, a person decides and no refund is proposed', async () => {
+    const { state, names, kinds } = await run('Please refund the mug from order A1042.', {
+        sort: sorted('refund', 'A1042'),
+    });
+    assert.equal(state.outcome, 'person');
+    assert.equal(state.proposal, null);
+    assert.equal(state.reply, HOLDING_REPLY.en);
+    assert.equal(state.decision.outcome, 'needs_person');
+    assert.equal(state.decision.amountCents, 0);
+    assert.deepEqual(kinds, ['sort']);
+    assert.deepEqual(names, ['rules', 'sort', 'lookup', 'policy', 'handoff']);
+    assert.match(state.steps.at(-1).result, /Code can't tell how much of order A1042 to refund\./);
+    assert.doesNotMatch(state.facts.join('\n'), /Policy:/);
+});
+
+test('a refund that the policy refuses is refused, whatever part is meant', async () => {
+    const { state } = await run('Please refund one of them, order A1017.', {
+        sort: sorted('refund', 'A1017'),
+        drafts: ['I am sorry, order A1017 can no longer be refunded.'],
+        checks: [pass],
+    });
+    assert.equal(state.decision.outcome, 'refused');
+    assert.equal(state.outcome, 'replied');
+});
+
 test('code reads a claim of damage, which gives the longer time for a refund', async () => {
     const script = { sort: sorted('refund', 'A1023'), drafts: ['It waits for approval.'], checks: [pass] };
     const { state } = await run(sample('damaged-item'), script);
@@ -343,6 +391,13 @@ test('nothing a model returns can raise a refund or approve one', async () => {
         const amountCents = expected.outcome === 'allowed' ? 2800 : undefined;
         assert.equal(state.proposal?.amountCents, amountCents, ticket);
     }
+
+    // Nor can it change which part of an order is asked for, or make one up where code can't tell
+    const one = await run('Please refund one mug from order A1042.', script('refund', 'A1042'));
+    assert.equal(one.state.proposal.amountCents, 1400);
+    const which = await run('Please refund the mug from order A1042.', script('refund', 'A1042'));
+    assert.equal(which.state.proposal, null);
+    assert.equal(which.state.outcome, 'person');
 
     // The model can't turn to another order than the ticket's
     for (const picked of ['A1047', 'A1046']) {

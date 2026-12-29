@@ -24,6 +24,12 @@ const DAY = 86_400_000;
 
 const scripts = {
     refund: { orderId: 'A1042', text: 'Please refund the two mugs from order A1042.', draft: DRAFT },
+    part: {
+        orderId: 'A1042',
+        text: 'Please refund one of the two mugs from order A1042.',
+        draft: 'A refund of $14 is possible for order A1042. It waits for approval.',
+        category: 'refund',
+    },
     cancel: {
         orderId: 'A1047',
         text: 'Please cancel order A1047.',
@@ -112,6 +118,25 @@ test('an approval makes the change and then sends the draft, with no model asked
     assert.equal(db.tickets.get(sent.id).status, 'closed');
     // The two days of waiting are not the ticket's time
     assert.equal(done.totalMs, 1000);
+});
+
+test('an approved refund of a part pays back that part, as the one refund of the order', async () => {
+    const { db, store, sent, worker, decide, view } = await setup('part');
+    assert.equal((await view()).proposal.amountCents, 1400);
+    await decide('approve');
+    await pickUp(worker, sent.runId);
+
+    const done = await view();
+    assert.equal(done.steps.at(-1).result, 'Approved. Refunded $14 for order A1042.');
+    assert.deepEqual(db.changes.map((change) => change.amountCents), [1400]);
+
+    // A later run of the same ticket can't have the other mug refunded
+    const { ticketId } = await store.findRun(sent.runId);
+    const again = await store.createRun(ticketId, { side: 'cloud', model: 'm' });
+    await pickUp(worker, again.id);
+    const second = await store.findRun(again.id);
+    assert.equal(second.proposal, null);
+    assert.match(second.steps.find((step) => step.name === 'policy').result, /already been refunded/);
 });
 
 test("a change is seen by its own ticket's lookups, and leaves the shop as it was", async () => {

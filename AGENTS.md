@@ -43,6 +43,9 @@ Chosen while building, and not yet confirmed by the owner:
 - **Tokens and cost that aren't known** show as not reported, for the call and for its run, never as
   a smaller total. A request with no count back is taken to have used none only when it was refused with
   a 4xx (not a 408) or never connected. On the mini the cost is $0 all the same.
+- **A refund is for what the ticket asks**, which code reads from the items and counts it names, in
+  English and Spanish. An order of several items needs them named, or a request for the order as a
+  whole. What code can't tell goes to a person. A refund of a part is the order's one refund.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.

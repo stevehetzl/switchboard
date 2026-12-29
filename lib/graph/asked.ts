@@ -1,0 +1,267 @@
+// How much of an order a ticket asks to have refunded: which of its lines, and how many of each. Code
+// reads it from the ticket, in English and Spanish, and no model has a part in it. It is read the
+// careful way: a ticket that may mean a part that code can't work out is left to a person, and so is
+// one for several items that names none of them and doesn't ask for the whole order.
+import type { Order, OrderLine } from '../shop.ts';
+import { readAmounts, readDates } from './check.ts';
+import { plain, writtenOrderIds } from './rules.ts';
+
+export type Asked =
+    // `part` says which items, such as "1 x Stoneware mug", and is null for the whole order
+    | { amountCents: number; part: string | null }
+    // Why code can't tell
+    | { unclear: string };
+
+// The words a ticket may use for a product, by the last word of its name: for one, then for several
+export const NOUNS: Record<string, [string, string]> = {
+    lamp: ['lamp|lampara', 'lamps|lamparas'],
+    light: ['reading light|light|lamp|lampara', 'reading lights|lights|lamps|lamparas'],
+    shelf: ['shelf|estante|estanteria|repisa', 'shelves|estantes|estanterias|repisas'],
+    unit: ['shelf unit|unit|shelf|estanteria', 'shelf units|units|shelves|estanterias'],
+    bookcase: ['bookcase|bookshelf|libreria|estanteria', 'bookcases|bookshelves|librerias|estanterias'],
+    sideboard: ['sideboard|aparador', 'sideboards|aparadores'],
+    mug: ['mug|cup|taza', 'mugs|cups|tazas'],
+    teapot: ['teapot|tetera', 'teapots|teteras'],
+    bowl: ['bowl|cuenco|bol|ensaladera', 'bowls|cuencos|boles|ensaladeras'],
+    // The plates of a set are not sold one by one: see PIECES
+    set: ['plate set|set of plates|set|juego', 'plate sets|sets of plates|sets|juegos|plates|platos'],
+    throw: ['throw|blanket|manta', 'throws|blankets|mantas'],
+    cover: ['cushion cover|cover|cushion|funda|cojin', 'cushion covers|covers|cushions|fundas|cojines'],
+    rug: ['rug|alfombra', 'rugs|alfombras'],
+    mirror: ['mirror|espejo', 'mirrors|espejos'],
+    rack: ['coat rack|rack|perchero', 'coat racks|racks|percheros'],
+    basket: ['basket|cesta|cesto', 'baskets|cestas|cestos'],
+};
+// A piece of what is sold as one: one of them, or a number of them, is a part that has no price
+const PIECES = /^(plates?|platos?)$/;
+// Words that often mean something else, so they don't show that a ticket is about another product
+const VAGUE = /^(lights?|units?|sets?|juegos?|covers?)$/;
+
+const NUMBER_WORDS: Record<string, number> = {
+    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    eleven: 11, twelve: 12, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7,
+    ocho: 8, nueve: 9, diez: 10, doce: 12,
+};
+const NUMBER = `(?:\\d{1,2}|${Object.keys(NUMBER_WORDS).join('|')})`;
+// What may stand between a number and the thing counted, apart from the words of the products' names
+const DESCRIBING = 'chipped|cracked|broken|damaged|new';
+
+// A share of something, with no line or count that code could work out
+const SHARE =
+    /\b(half|partial(ly)?|part of (the|my|this|that) (order|money|price|refund|amount|cost|payment)|part refund|some of|a few|a couple|portion|percent|difference|discount|parcial(mente)?|la mitad|una parte|parte del (pedido|dinero|importe|reembolso)|algun[oa]s|unos cuantos|diferencia|descuento)\b|%|\b1\/2\b/;
+
+// Ways to ask for the order as a whole. "orderid" stands for an order number.
+const WHOLE = [
+    // "refund order A1042", "money back for my order", "return the whole order"
+    "\\b(refund(ing)?|return(ing)?|send(ing)? back|money back)( me)?( (for|on|of))?( (my|the|this|that|our))?( (whole|entire|full))?( order( (number )?orderid)?| orderid)\\b",
+    '\\b(reembolso|reembolsar(me)?|devolucion|devolver|dinero)( (de|del|por))?( (mi|el|este))?( todo el)?( pedido( orderid)?| orderid)\\b',
+    '\\b(whole|entire) (order|thing)\\b',
+    '\\beverything\\b',
+    '\\ball of (it|them)\\b',
+    '\\b(it|them) all\\b',
+    '\\bevery (single )?(cent|penny|item)\\b',
+    '\\btodo el (pedido|dinero)\\b',
+].join('|');
+
+// Numbers that count no items: how long ago, and how big
+const NOT_A_COUNT = new RegExp(
+    [
+        `\\b(\\d+ (to|or) )?(\\d+|${NUMBER}|a|an|un|una)( (working|business|more|full|whole))?[ -](days?|weeks?|months?|years?|hours?|minutes?|times?|dias?|semanas?|mes(es)?|anos?|horas?|minutos?|vez|veces)\\b`,
+        '\\b\\d+([.,]\\d+)? ?(v|w|volts?|watts?|cm|mm|ml|kg)\\b',
+        '\\b(the other day|no one|el otro dia)\\b',
+    ].join('|'),
+    'g',
+);
+// What is left of a ticket for several items once its items were read, and still picks out some of them
+const PICKS = new RegExp(
+    `\\b(${NUMBER}|\\d\\w*|x\\d+|single|another|other|some|several|most|ones|rest|remaining|pair|dozen|(first|second|third|last) of|at least|or more|more than(?! ;)|otr[oa]s?|una de|unas|unos|vari[oa]s|item|thing|piece|product|articulo|producto|pieza)\\b`,
+);
+// Two items, both of them
+const BOTH = /\b(both|ambos|ambas|los dos|las dos|the two( of them)?)\b/g;
+// Said of several items, these pick out the ones that are meant: "the broken mugs", "the mugs that leak"
+const WHICH_BEFORE = /\b(chipped|cracked|broken|damaged) $/;
+const WHICH_AFTER = /^ (that|which|que|rot[oa]s|danad[oa]s|rajad[oa]s|astillad[oa]s)\b/;
+const LEAVES_OUT =
+    /\b(except|apart from|other than|but not|instead of|(i|we)('ll| will|'d like to| would like to| want to| am going to| are going to)? keep(ing)?|excepto|salvo|me quedo)\b/;
+
+interface Mention {
+    start: number;
+    end: number;
+    // The order's lines that the word can mean
+    lines: OrderLine[];
+    // How many of them, or all of them, or several with no number, or one with no saying which
+    count: number | 'all' | 'several' | 'which';
+}
+
+const lastWord = (name: string) => plain(name).toLowerCase().split(' ').at(-1)!;
+const nounsOf = (line: OrderLine) => NOUNS[lastWord(line.name)] ?? [lastWord(line.name), `${lastWord(line.name)}s`];
+// The longest first, so that "cushion covers" is not read as "cushion"
+const either = (words: string[]) => [...new Set(words)].sort((a, b) => b.length - a.length).join('|');
+const unitsOf = (lines: OrderLine[]) => lines.reduce((sum, line) => sum + line.quantity, 0);
+const numberOf = (word: string) => NUMBER_WORDS[word] ?? Number(word);
+const unclear = (why: string): Asked => ({ unclear: why });
+const describing = (order: Order) =>
+    `${either(order.lines.flatMap((line) => plain(line.name).toLowerCase().split(' ')))}|${DESCRIBING}`;
+
+// The words for the order's items where the ticket has them, each with what is said of how many
+function readMentions(text: string, order: Order): Mention[] | string {
+    const own = either(order.lines.flatMap((line) => nounsOf(line).flatMap((words) => words.split('|'))));
+    // "one of the two", "both", "all six", "a chipped", "una de las"
+    const before = new RegExp(
+        `\\b(?<count>${NUMBER}|a single|single|a|an|un|una|both|all|ambos|ambas|todos|todas)(?<of> of| de)?` +
+            `(?: (?:the|my|these|those|our|las|los|mis|estas|estos))?(?: (?<total>${NUMBER}))?(?: (?:${describing(order)})){0,2} $`,
+    );
+
+    const mentions: Mention[] = [];
+    // "a cup of tea" is not a mug that was bought
+    for (const found of text.matchAll(new RegExp(`\\b(${own})\\b(?! of (tea|coffee)| de (te|cafe))`, 'g'))) {
+        const word = found[0];
+        const lines = order.lines.filter((line) => nounsOf(line).some((words) => words.split('|').includes(word)));
+        const several = lines.some((line) => nounsOf(line)[1].split('|').includes(word));
+        const quantifier = before.exec(text.slice(0, found.index));
+        const { count: said, of, total } = quantifier?.groups ?? {};
+        const units = unitsOf(lines);
+        if (PIECES.test(word) && (!several || said)) return 'It is about some of the plates of a set.';
+        const which = WHICH_BEFORE.test(text.slice(0, found.index)) || WHICH_AFTER.test(text.slice(found.index + word.length));
+        // Of two, "several" can only be both
+        if (several && !said && units > 2 && which) return `It can’t be told which of the ${word} are meant.`;
+
+        let count: Mention['count'] = several ? 'several' : units === 1 ? 1 : 'which';
+        if (said) {
+            if (total && numberOf(total) !== units && (of || /^(both|all|tod)/.test(said))) {
+                return 'The number of items in the ticket is not the order’s.';
+            }
+            if (/^(both|amb)/.test(said)) {
+                if (units !== 2) return 'It says "both", and that is not how many there are.';
+                count = 'all';
+            } else if (/^(all|tod)/.test(said)) {
+                count = 'all';
+            } else {
+                count = /^(a|an|un|una|a single|single)$/.test(said) ? 1 : numberOf(said);
+                if (count > units) return 'It names more items than were bought.';
+            }
+        }
+        mentions.push({ start: quantifier?.index ?? found.index, end: found.index + word.length, lines, count });
+    }
+    return mentions;
+}
+
+// Whether two of the order's items are named as one list, as in "the shelf and one mug". Otherwise one
+// of them may only be spoken of: "the mugs don't fit on the shelf".
+function listed(between: string, order: Order): boolean {
+    const joined = '(,| ?,? ?(and|y|e|plus|&|as well as))';
+    const list = `^${joined}( (the|my|el|la|los|las|mi|mis))?( (${describing(order)})){0,3} $`;
+    return new RegExp(list).test(between);
+}
+
+// How many of each line the mentions ask for, or why that can't be told
+function countLines(text: string, mentions: Mention[], order: Order): Map<OrderLine, number> | string {
+    for (let i = 1; i < mentions.length; i++) {
+        const [one, next] = [mentions[i - 1], mentions[i]];
+        const same = one.lines.length === next.lines.length && one.lines.every((line) => next.lines.includes(line));
+        if (!same && !listed(text.slice(one.end, next.start), order)) {
+            return 'It names different items, and not as one list.';
+        }
+    }
+
+    const said = new Map<OrderLine, Set<number | null>>();
+    for (const { lines, count } of mentions) {
+        // A word for two lines, such as "lamps" for two kinds of lamp, can only mean all of both
+        if (lines.length > 1 && count !== 'all' && count !== 'several' && count !== unitsOf(lines)) {
+            return 'It can’t be told which of the items is meant.';
+        }
+        for (const line of lines) {
+            const counts = said.get(line) ?? new Set();
+            said.set(line, counts);
+            const all = count === 'all' || count === 'several' || lines.length > 1;
+            counts.add(all ? line.quantity : count === 'which' ? null : count);
+        }
+    }
+
+    const asked = new Map<OrderLine, number>();
+    for (const [line, counts] of said) {
+        // "one of the mugs is chipped, refund the mug": the number that was said settles "the mug"
+        const numbers = [...counts].filter((count) => count !== null);
+        if (numbers.length !== 1) return `It can’t be told how many of the ${line.name} are meant.`;
+        asked.set(line, numbers[0]);
+    }
+    return asked;
+}
+
+export function askedRefund(ticket: string, order: Order): Asked {
+    const tidy = (written: string) => written.toLowerCase().replace(/\s+/g, ' ');
+    // Before the dates are taken out, as "1/2" reads as one
+    if (SHARE.test(tidy(plain(ticket)))) return unclear('It asks for a share of what was paid.');
+    let text = tidy(readDates(ticket, 'en').rest);
+    for (const id of writtenOrderIds(ticket)) {
+        text = text.replace(new RegExp(`#?\\ba[- ]?${id.slice(1)}\\b`, 'g'), 'orderid');
+    }
+
+    // The sums of money are compared with the answer at the end, and their figures count nothing
+    const sums = [...readAmounts(text)];
+    for (const [, shown] of sums) text = text.replaceAll(shown, ';');
+    if (new RegExp(`\\b${NUMBER} (dollars?|bucks|dolares|euros?|pounds?)\\b`).test(text)) {
+        return unclear('It names a sum of money in words.');
+    }
+    text = text.replace(NOT_A_COUNT, ';');
+
+    const units = unitsOf(order.lines);
+    const mentions = readMentions(text, order);
+    if (typeof mentions === 'string') return unclear(mentions);
+
+    // Another of the shop's products, and none of the order's
+    const own = new Set(order.lines.flatMap((line) => nounsOf(line).flatMap((words) => words.split('|'))));
+    const others = Object.values(NOUNS)
+        .flatMap((forms) => forms.flatMap((words) => words.split('|')))
+        .filter((word) => !own.has(word) && !VAGUE.test(word));
+    const other = new RegExp(`\\b(the|a|an|my|this|that|these|those|el|la|los|las|un|una|mi|mis) (\\w+ )?(${either(others)})\\b`);
+    if (!mentions.length && other.test(text)) return unclear('It names a product that is not on the order.');
+
+    // "just the shade": a part of something that has one price
+    const only = /\b(?:just|only|solo|solamente)(?: for)? (?:the|el|la|los|las) ([\w ]+)|\bthe (\w+) only\b/g;
+    const whole = new RegExp(`^(\\w+ )?(${either([...own])}|order|orderid|money|pedido|dinero)\\b`);
+    if ([...text.matchAll(only)].some(([, after, last]) => !whole.test(after ?? last))) {
+        return unclear('It asks for only a part of something.');
+    }
+
+    let asked = new Map(order.lines.map((line) => [line, line.quantity]));
+    // With one item there is nothing to pick from, unless the ticket counts more of them
+    if (units > 1) {
+        const leftOut = new RegExp(`\\bnot (the|my) (${either([...own, ...others])})\\b`);
+        if (LEAVES_OUT.test(text) || leftOut.test(text)) return unclear('It leaves something out.');
+
+        const asWhole = new RegExp(WHOLE, 'g');
+        let rest = text;
+        // Not ";", which stands for how long ago: "more than one mug" is not "more than a week"
+        for (const { start, end } of mentions) rest = rest.slice(0, start) + '|'.repeat(end - start) + rest.slice(end);
+        rest = rest.replace(asWhole, ';');
+        const both = units === 2 && rest.search(BOTH) >= 0;
+        if (both) rest = rest.replace(BOTH, ';');
+        // Of more than two, "both" is left over and picks out some
+        if (PICKS.test(rest) || rest.search(BOTH) >= 0) {
+            return unclear('It picks out items in a way that can’t be read.');
+        }
+
+        const asksAll = text.search(asWhole) >= 0 || both;
+        if (mentions.length) {
+            const counted = countLines(text, mentions, order);
+            if (typeof counted === 'string') return unclear(counted);
+            if (asksAll && order.lines.some((line) => counted.get(line) !== line.quantity)) {
+                return unclear('It asks for the whole order and for a part of it.');
+            }
+            asked = counted;
+        } else if (!asksAll) {
+            return unclear('It names none of the items, and doesn’t ask for the whole order.');
+        }
+    }
+
+    const picked = order.lines.filter((line) => asked.has(line));
+    const sum = picked.reduce((total, line) => total + asked.get(line)! * line.unitPriceCents, 0);
+    const amountCents = Math.min(sum, order.paidCents);
+    const known = [amountCents, order.paidCents, ...picked.map((line) => line.unitPriceCents)];
+    if (sums.some(([key]) => !known.some((cents) => key === `$${cents}`))) {
+        return unclear('It names a sum of money that doesn’t fit the items.');
+    }
+    const part = picked.map((line) => `${asked.get(line)} x ${line.name}`).join(' and ');
+    return { amountCents, part: amountCents < order.paidCents ? part : null };
+}
