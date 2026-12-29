@@ -40,6 +40,9 @@ Chosen while building, and not yet confirmed by the owner:
 - **The switch's panel is public**, with each side's tickets and spend for the day. Only the controls are
   the owner's.
 - **A day on the panel** starts at midnight UTC.
+- **Tokens and cost that aren't known** show as not reported, for the call and for its run, never as
+  a smaller total. A request with no count back is taken to have used none only when it was refused with
+  a 4xx (not a 408) or never connected. On the mini the cost is $0 all the same.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.
