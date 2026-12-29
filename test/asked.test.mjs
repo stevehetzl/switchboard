@@ -209,6 +209,25 @@ test('a smaller sum is not the whole order, even if it is the price of one item'
     await unclear('A1042', ['Please refund order A1042: $14.', 'Please refund the mugs from A1042: $14.']);
 });
 
+test('a request for less than everything, with no amount, is not the whole order', async () => {
+    await unclear('A1023', [
+        'Please refund part of it, A1023.',
+        'Please refund part of what I paid for A1023.',
+        'Could you partly refund me for the lamp, A1023?',
+        'Could you refund a fraction of the price of the lamp, A1023?',
+        'I don’t want the full amount back, but please refund me for the lamp, A1023.',
+        'Can I get something back for the lamp, A1023?',
+        'Could you knock a bit off and refund it, A1023?',
+        'Quiero que me reembolsen parte de lo que pagué, pedido A1023.',
+    ]);
+    await unclear('A1042', ['Please refund part of what I paid for the mugs, A1042.']);
+    await expect('A1023', [
+        ['Part of the lamp from A1023 is cracked. Please refund it to my credit card.', 8900],
+        ['I want the full amount back for the lamp, A1023.', 8900],
+        ['I have had the lamp less than a week. Please refund it, A1023.', 8900],
+    ]);
+});
+
 test('a number with no currency may be a smaller sum', async () => {
     await unclear('A1023', [
         'Please refund 20 for the lamp from A1023.',

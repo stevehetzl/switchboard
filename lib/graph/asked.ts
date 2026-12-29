@@ -53,6 +53,9 @@ const SHARE = new RegExp(
         '\\b(half|partial(ly)?|part of (the|my|this|that) (order|money|price|refund|amount|cost|payment)|part refund|some of|a few|a couple|portion|percent|(the|price) difference(?! between)|discount)\\b',
         '\\b(parcial(mente)?|la mitad|una parte|parte del (pedido|dinero|importe|reembolso)|algun[oa]s|unos cuantos|(la diferencia|diferencia de precio)(?! entre)|descuento)\\b',
         '%|\\b1/2\\b',
+        // Less than everything, said outright. "part of the lamp is cracked" is not that.
+        '\\b(partly|in part|part of (it|that|this|these|those|them|what)|fraction|chunk|less than(?! ;)|(not|\\w+n\'t( \\w+)?) (the )?(full|whole|entire) (amount|price|refund|sum)|reduc(ed|tion)|goodwill|something (back|off)|(knock|take|took) (\\w+ ){0,2}off|money off|(store )?credit(?! card))\\b',
+        '\\b(en parte|parte de (lo|eso|esto|ello|ellos|ellas)|una fraccion|menos de(?! ;)|no (todo|entero|completo)|rebaja|algo de vuelta|un vale)\\b',
         '\\ba (third|quarter)\\b(?![ -](time|floor|of an hour))',
         '\\b(un tercio|(tercera|cuarta) parte|un cuarto del? (precio|dinero|importe|pedido))\\b',
         '\\b(some (of my |of the )?money|a (little|bit) (of (the |my )?(money|refund|price)|back)|compensat(e|ed|ion)|compensacion|compensar\\w*|algo de(l| mi)? dinero)\\b',
