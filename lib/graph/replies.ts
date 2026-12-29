@@ -11,7 +11,21 @@ interface Subject {
 
 const spanish = (language: string) => language === 'es';
 
-// Put under the reply that was approved, which was written before the change was made
+// The reply to an approval of the draft as it was. The draft was written before the change was made and
+// says that it waits for approval, so it is not sent.
+export function approvedReply(language: string, { action, orderId, amountCents }: Subject): string {
+    const amount = dollars(amountCents);
+    if (spanish(language)) {
+        return action === 'refund'
+            ? `Gracias por esperar. Se ha aprobado el reembolso del pedido ${orderId} y hemos reembolsado ${amount}.`
+            : `Gracias por esperar. Se ha aprobado la cancelación del pedido ${orderId}: el pedido está cancelado y se devuelven ${amount}.`;
+    }
+    return action === 'refund'
+        ? `Thank you for waiting. The refund for order ${orderId} was approved, and we have refunded ${amount}.`
+        : `Thank you for waiting. The cancellation of order ${orderId} was approved: the order is cancelled, and ${amount} is paid back.`;
+}
+
+// Put under the words of an approver who rewrote the reply
 export function doneLine(language: string, { action, orderId, amountCents }: Subject): string {
     const amount = dollars(amountCents);
     if (spanish(language)) {

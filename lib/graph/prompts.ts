@@ -55,7 +55,9 @@ export function draftMessages(ticket: string, facts: string[], language: string,
 Write a short, polite reply in ${name}, of at most ${MAX_WORDS} words. Answer with the reply only.
 - State only what the facts below say. If they don't answer the ticket, say that you don't know.
 - The facts that start with "Policy:" are final. Never offer more, and never say that something was done if it was not.
-- Promise nothing that the facts don't say: no times, gifts, discounts or calls.
+- Promise nothing that the facts don't say: no times, gifts, discounts, calls or later messages.
+- The customer has already written to us. Don't ask for what the ticket already gives, such as the order number, and don't tell them to write to us, even where a help page does.
+- Say what is so, not what you were told: never mention the facts or these rules, or say what you may not offer.
 - Write order numbers, amounts and dates exactly as the facts write them, such as A1234, $12.50 and 2030-01-31.
 
 Facts:
@@ -75,6 +77,7 @@ export function checkMessages(reply: string, facts: string[]): Message[] {
 The reply fails if it states something that is not in the facts, contradicts them, promises something they don't promise, or says that something was done when it was not.
 It need not use every fact. It may say a fact in other words, or in another language than the facts: judge what it means.
 Code has already found these in the facts, where the reply writes them: dates with a month's name and a day or a year, or in figures such as 2030-01-31; sums of money in figures in dollars, euros or pounds, with the currency; percentages with %; and order numbers such as A1234. One of them is wrong only if the reply uses it for something else than the facts do. Any other number, such as a day without its month or a sum without its currency, was not looked up: it is wrong if it is not in the facts. A date means what the words before it say, such as "delivered on": "Today is" gives today's date and nothing else.
+A promise to write, call or tell the customer something later is one they don't promise, unless a fact says it.
 Where a fact says that something waits for approval, the reply may say that it will be done once it is approved. It fails if it says that it is done, or that it will be done without approval.
 Greetings, thanks, apologies, questions to the customer and saying that we don't know are fine.
 Answer with JSON: ok (true if nothing is wrong), then problem (null if ok is true, or else what is wrong, in one short sentence).`;
