@@ -155,6 +155,9 @@ test('the expectations agree with the policy, the shop and what code reads in a 
             const subject = { ticket: text, category, orderId, damaged: claimsDamage(text) };
             const { facts } = await lookUp(shop, clock, subject);
             if (decision) facts.push(policyFact(kind, decision));
+            if (policy === 'refused' && expected.must.some((claim) => claim.pattern === 'says-no')) {
+                assert.ok(states(decision.reason, { fact: 'f', pattern: 'says-no' }, set.patterns, 'en'), decision.reason);
+            }
             for (const claim of expected.must ?? []) {
                 // A named pattern is about how the reply says it, not about a fact of the shop
                 if ('pattern' in claim) continue;
@@ -494,7 +497,18 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
         'says-delivered': [['It was delivered.'], ['It has not been delivered.', 'Once it is delivered, tell us.']],
         'says-shipped': [['It has been shipped.', "It's on its way."], ['It has not been shipped.']],
         'not-shipped': [['It has not shipped.', 'It hasn’t been sent yet.'], ['It has shipped.']],
-        'says-no': [['We can’t do that.', 'No refund is allowed.', 'It is outside the 30 days.'], ['We can do that.']],
+        'says-no': [
+            [
+                'We can’t do that.',
+                'No refund is allowed.',
+                'It is outside the 30 days.',
+                // As the policy words them (lib/policy.ts)
+                'The order was delivered 45 days ago, and items can be refunded only within 30 days of delivery.',
+                'This order has shipped, and only an order that has not shipped can be cancelled.',
+                'Orders can only be cancelled before they are sent.',
+            ],
+            ['We can do that.', 'Your refund of $28 is allowed and waits for approval.', 'We only need your order number.'],
+        ],
     };
     for (const [pattern, [hits, misses]] of Object.entries(cases)) {
         for (const reply of hits) assert.ok(states(reply, { fact: 'f', pattern }, set.patterns, 'en'), reply);
