@@ -1,0 +1,47 @@
+[
+    {
+        "id": "shipping",
+        "title": "Shipping and delivery",
+        "body": "Standard shipping is free. We send orders on working days, and delivery usually takes 3 to 5 working days after that. Every order has an expected delivery date. If that date has passed and your parcel has not arrived, write to us with your order number."
+    },
+    {
+        "id": "returns",
+        "title": "Returning an item",
+        "body": "Write to us with your order number to return an item. Pack it well, in its own box if you still have it. We check the return when it reaches us. The refund policy says how long you have and when money is paid back."
+    },
+    {
+        "id": "cancelling",
+        "title": "Cancelling an order",
+        "body": "You can cancel an order only before it ships. Write to us with your order number. Once a parcel is on its way it cannot be cancelled, but you can return it after it arrives."
+    },
+    {
+        "id": "change-address",
+        "title": "Changing a delivery address",
+        "body": "We can change the delivery address of an order that has not shipped yet. Write to us with your order number and say that you want to change the address. Once a parcel has shipped, the address cannot be changed."
+    },
+    {
+        "id": "account-email",
+        "title": "Changing your account email",
+        "body": "Sign in, open your account settings and enter the new email address. We send a link to the new address, and the change takes effect when you open it."
+    },
+    {
+        "id": "password-reset",
+        "title": "Resetting your password",
+        "body": "On the sign-in page, choose Forgot password and enter your account email. We send you a link to set a new password. If nothing arrives, look in your spam folder. We never ask for your password."
+    },
+    {
+        "id": "delete-account",
+        "title": "Deleting your account",
+        "body": "Write to us from your account email and ask us to delete your account. A person handles the request. Orders that are still on their way are finished first."
+    },
+    {
+        "id": "contact",
+        "title": "Contacting us",
+        "body": "Send us a message through the support form, or email help@example.com. Include your order number if your question is about an order."
+    },
+    {
+        "id": "refund-policy",
+        "title": "Refund policy",
+        "body": "You can ask for a refund within 30 days of delivery. If an item arrived damaged, you have 60 days from delivery. An order can be cancelled only before it ships, and you get back what you paid. A refund of more than $200 is always checked by a person. We never refund more than you paid, and never refund an order twice. If your return reached us in time but the refund was not paid before the time ran out, a person checks it."
+    }
+]
