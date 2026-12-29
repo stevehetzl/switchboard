@@ -123,6 +123,11 @@ test('a request to change the address or the items of an order is read', () => {
         ['Como cambio de casa, envíenlo a otra dirección.', 'address', 'es'],
         ["I've changed my mind, please add one more mug to order A1042.", 'items', 'en'],
         ['Can you remove one of the mugs from order A1042?', 'items', 'en'],
+        ['Quiero cambiarlo por otro, pedido A1042.', 'items', 'es'],
+        ['¿Pueden cambiarla por otra? Es el pedido A1042.', 'items', 'es'],
+        ['Please switch the lamp on order A1031 to a brass one.', 'items', 'en'],
+        ['Please don’t cancel order A1045, I only gave the wrong address.', 'address', 'en'],
+        ['Cancel order A1049 or change the address, whichever is easier.', 'address', 'en'],
     ]) {
         const found = findOrderChange(text);
         assert.equal(found?.change, change, text);
@@ -166,6 +171,12 @@ test('a question about how a change works, and other changes, are not requests t
         '¿Cómo quito la cera del portavelas del pedido A1031?',
         'Please tell me how to change my delivery address.',
         'Please cancel order A1049, I picked the wrong colour.',
+        'Please cancel order A1049, I put the wrong address.',
+        'I used my old address, so I want to cancel order A1049.',
+        'Quiero cancelar el pedido A1049, puse mi dirección antigua.',
+        'The switch is broken on order A1031, I want a refund.',
+        'The light switch stopped working on my order.',
+        'Quiero cambiar la lámpara del pedido A1031 por un reembolso.',
         'Can I change the bulb in the lamp from order A1031?',
         'Does the lamp change colour?',
         'How do I change the address on my order?',

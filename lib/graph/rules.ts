@@ -57,29 +57,42 @@ const DIRECCION = String.raw`(?:direccion|domicilio)\b(?! (?:de (?:correo|e-?mai
 const ORDER = String.raw`(?:(?:my|the|this|that|our)(?: +\w+)? +order\b|order +#?a[- ]?\d{4}\b)`;
 // Not "I've changed my mind", which comes before a refund or a cancellation
 const VERB = String.raw`(?:chang(?:e|ed|es|ing)(?! +(?:(?:my|our) +minds?|of +(?:mind|heart))\b)|amend(?:ing)?|modify(?:ing)?|edit(?:ing)?)`;
-const CAMBIAR = String.raw`(?:cambi(?:a\w*|e[ns]?|o)|modifi[cq]\w+|corr(?:eg|ig|ij)\w+|actuali[zc]\w+)`;
+// Not the switch of a lamp, as in "the switch is broken on order A1031"
+const SWITCH = String.raw`(?<!\b(?:the|a|an|my|its|this|that|lamp|light|power|foot|cord|off) )switch`;
+const CAMBIAR =String.raw`(?:cambi(?:a\w*|e[ns]?|o)|modifi[cq]\w+|corr(?:eg|ig|ij)\w+|actuali[zc]\w+)`;
 
 const ADDRESS_CHANGES = {
     en: [
         String.raw`\b(?:${VERB}|updat(?:e|ed|ing)|switch(?:ing)?)${upTo(4)} +${ADDRESS}`,
         // Without "the" or "my", "correct address" is about the right one
         String.raw`\b(?:correct|fix)(?:ing)? +(?:the|my|our|this|that)${upTo(3)} +${ADDRESS}`,
-        String.raw`\b(?:wrong|incorrect|old|previous|new|different|another|other) +(?:(?:delivery|shipping|postal|home|street|work) +)?${ADDRESS}`,
-        String.raw`\b${ADDRESS}(?: +(?:on|for|of|in)${upTo(3)})?(?: +(?:is|was|i gave(?: you)?))? +(?:wrong|incorrect|out of date)\b`,
         String.raw`\b${ADDRESS}${upTo(5)} +(?:be|needs?) +(?:chang|updat|correct)(?:ed|ing)\b`,
-        String.raw`\b${ADDRESS}(?:'s| +has| +have)?(?: +(?:now|just|recently))? +changed\b`,
         String.raw`\b(?:send|ship|deliver|post|forward)${upTo(5)} +to +(?:(?:a|my|our) +)?(?:new|different|another) +(?:flat|house|home|office|apartment|place)\b`,
         String.raw`\b(?:send|ship|deliver)${upTo(5)} +to +(?:(?:the|my|our) +)?(?:flat|house|home|office|apartment|work|neighbou?r(?:'s)?|\d+)\b${upTo(4)} +instead\b`,
         String.raw`\bre-?direct${upTo(3)} +(?:parcel|package|order|delivery|it)\b`,
     ],
     es: [
         String.raw`\b${CAMBIAR}${upTo(4)} +${DIRECCION}`,
+    ],
+};
+// These only say that an address is wrong or new. That asks for a change, unless the ticket asks to
+// cancel: "cancel order A1049, I put the wrong address".
+const ADDRESS_MENTIONS = {
+    en: [
+        String.raw`\b(?:wrong|incorrect|old|previous|new|different|another|other) +(?:(?:delivery|shipping|postal|home|street|work) +)?${ADDRESS}`,
+        String.raw`\b${ADDRESS}(?: +(?:on|for|of|in)${upTo(3)})?(?: +(?:is|was|i gave(?: you)?))? +(?:wrong|incorrect|out of date)\b`,
+        String.raw`\b${ADDRESS}(?:'s| +has| +have)?(?: +(?:now|just|recently))? +changed\b`,
+    ],
+    es: [
         String.raw`\b(?:antigu[oa]|viej[oa]|nuev[oa]|otr[oa]) +${DIRECCION}`,
         String.raw`\b${DIRECCION}(?: +de (?:envio|entrega))?(?: +(?:es|esta))? +(?:equivocad[oa]|incorrect[oa]|erronea|antigu[oa]|viej[oa]|anterior|nuev[oa]|mal)\b`,
         String.raw`\b${DIRECCION}(?: +de (?:envio|entrega))?(?: +ha)? +cambi(?:o|ado)\b`,
         String.raw`\b(?:equivo(?:c|qu)\w+ (?:de|en|con)(?: la| mi)?|mal(?: la| mi)) +${DIRECCION}`,
     ],
 };
+// Not "please don't cancel it"
+const CANCELS =
+    /(?<!(\bnot|\bnever|\bno|n't)( +(want|need|quiero|quieran))?( +to)? +)\b(cancel|cancell?ing|cancelar|cancelen?|anular|anulen?)\b/;
 // These are read only in a ticket that speaks of an order: "change the colour" may be about a lamp.
 // Some don't cross another "from" or "in": "remove the wax from the lamp from order A1031" is about the lamp.
 const ITEM_CHANGES = {
@@ -87,7 +100,7 @@ const ITEM_CHANGES = {
         String.raw`\b(?:add|remove)${some(6, '|from')} +(?:to|from) +${ORDER}`,
         String.raw`\btake${some(6)} +(?:off|out of) +${ORDER}`,
         String.raw`\badd +(?:another|one more|a second|an extra|\d+ more)\b`,
-        String.raw`\b(?:${VERB}|swap|replace|switch)${some(6, '|from|in|on')} +(?:on|in) +${ORDER}`,
+        String.raw`\b(?:${VERB}|swap|replace|${SWITCH})${some(6, '|from|in|on')} +(?:on|in) +${ORDER}`,
         // "Update me on my order" asks for news, and so does "update the order status"
         String.raw`\b(?:${VERB}|updat(?:e|ing)) +(?:(?:my|the|this|our) +order\b(?! +(?:status|page|history|tracking))|order +#?a[- ]?\d{4}\b)`,
         String.raw`\b(?:${VERB}|updat(?:e|ing)|swap|switch) +(?:the|my|its) +(?:items?|quantity|colou?r|size|number of \w+)\b`,
@@ -100,7 +113,8 @@ const ITEM_CHANGES = {
         String.raw`\b(?:anad|agreg|quit|elimin)\w+${some(6, '|del')} +(?:al|del|en el|en mi|a mi|de mi) +pedido\b`,
         String.raw`\b${CAMBIAR} +(?:el|mi|este) +pedido\b`,
         String.raw`\b${CAMBIAR} +(?:el|la|los|las) +(?:color|talla|tamano|cantidad|articulos?|productos?)\b`,
-        String.raw`\bcambi\w+(?! de (?:opinion|idea))${some(7)} +por +(?:otr[oa]|un[oa]?)\b`,
+        // Not "cambiarlo por un reembolso"
+        String.raw`\bcambi\w+(?! de (?:opinion|idea))${upTo(7)} +por +(?:otr[oa]|un[oa]?)\b(?! +(?:reembolso|devolucion|abono)\b)`,
     ],
 };
 
@@ -127,6 +141,7 @@ export function findOrderChange(ticket: string): ChangeRequest | null {
     // A sentence is taken as a question only while no order number is written
     const sentences = text.split(/[.!?]+(?: |$)/).filter((sentence) => named || !isQuestion(sentence));
     const kinds: [Change, typeof ADDRESS_CHANGES][] = [['address', ADDRESS_CHANGES]];
+    if (!CANCELS.test(text)) kinds.push(['address', ADDRESS_MENTIONS]);
     if (named || SPEAKS_OF_ORDER.test(text)) kinds.push(['items', ITEM_CHANGES]);
     for (const [change, patterns] of kinds) {
         for (const language of ['en', 'es'] as const) {
