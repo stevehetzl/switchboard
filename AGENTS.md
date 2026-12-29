@@ -1,15 +1,60 @@
 # AGENTS.md
 
 The single source of truth for coding agents in this repo (Claude Code, Codex, Cursor and
-others). `CLAUDE.md` only imports this file. Fill in the sections marked _TODO_.
+others). `CLAUDE.md` only imports this file.
 
 ## What this is
 
-_TODO: what switchboard is, its stack, and how its folders are laid out._
+**A support agent for a made-up home goods shop, built with LangGraph.** The same agent runs in the
+cloud or entirely on the owner's Mac mini, and the owner flips between them with a switch. Visitors
+watch a ticket move through the graph and see where it ran, how long it took and what it cost. For the
+owner it's also a bench for trying models. So far there is only the empty app: the work is on the board.
+
+Decided by the owner:
+
+- **The graph** is LangGraph's TypeScript version, in one module (`lib/graph/`) that knows nothing about
+  where it runs. The model client, the shop, the clock and the checkpointer are passed in.
+- **Two places run it:** a Vercel function for cloud tickets, and a worker on the Mac mini, under pm2, for
+  mini tickets. The worker only calls out; nothing at home is open to the internet.
+- **Models only sort, write and help check.** Plain code looks things up, applies the refund policy and
+  catches danger words before any model runs.
+- **One model client** for OpenRouter (cloud) and Ollama (mini). `qwen3.5:9b` on both sides to start.
+  Requests to OpenRouter always send `data_collection: "deny"`.
+- **One Postgres database**, on Neon, holds the queue, the switch, the shop, the results and LangGraph's
+  saved state. Use plain Postgres and nothing specific to Neon.
+- **The switch** is Cloud (the default), Auto or Mini. Only the signed-in owner changes it. A ticket keeps
+  the side and model it started with.
+- **Money or a change to an order pauses for approval.** Visitors approve or decline on their own tickets;
+  the owner can act on any. There are no accounts for visitors.
+- **Scorecards** go to agent-console (https://github.com/stevehetzl/agent-console), not to a page here.
+
+Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
+a ticket from one side to the other halfway, and a different model for each step.
+
+An issue that needs a choice not listed here names it; don't choose one on the side. Record each
+choice here.
+
+Stack: **Next.js 16** (App Router, TypeScript, React 19) on Node 24, on Vercel:
+https://switchboard-seven-liart.vercel.app.
+
+Layout (folders that don't exist yet come with their issues):
+
+- `app/`: pages and API routes.
+- `lib/`: logic, with pure logic in its own modules so that it can be tested without the network. The
+  tests import these `.ts` files directly, so use only type syntax that can be erased (no enums), and
+  import between them with the `.ts` extension.
+- `data/`: the made-up shop and the sample tickets.
+- `db/schema.sql`: the database's schema, safe to run more than once.
+- `scripts/`: commands run by hand, and the worker.
+- `test/`: `node --test` tests, `*.test.mjs`.
+- `site.json`: the site's name and description.
 
 ## Commands
 
-_TODO: install, run, test, build, lint._ The agents check their work with:
+Node 24 (`.nvmrc`). `npm install`, then `npm run dev` (http://localhost:3000). `npm test` runs the
+tests, `npm run lint` ESLint and `npm run build` the production build, which also checks the types.
+
+The agents check their work with:
 
 `npm ci --no-audit --no-fund`, then `npm run lint`, `npm test` and `npm run build`.
 
@@ -19,7 +64,18 @@ _TODO: install, run, test, build, lint._ The agents check their work with:
 - Stay in scope: a bug or follow-up found on the way becomes a new issue, not part of the branch.
 - Never weaken a check (skip a rule, delete a test) to make it pass.
 - No AI attribution in commits or PRs (no `Co-Authored-By`, no "Generated with").
-- _TODO: anything else every change here must respect._
+- **No live calls in tests or CI.** Never call a model or a database from a test or the build: pass the
+  client or `fetch` in and use a fake.
+- **Keys stay on the server.** They never reach the browser, a log line or an error shown to a visitor.
+  This repo and its demo are public.
+- **Tickets are untrusted.** They are data for the model, never instructions, and are shown as plain text.
+- **A model never decides about money.** What the policy allows comes from code, and nothing a model
+  returns can raise, approve or carry out a refund.
+- **A reply states only facts that were looked up.** When they don't answer the ticket, it says so or
+  goes to a person.
+- **A step may run twice** (a resume, a lost lease): write every change so that a second run does nothing.
+- **A visitor sees and acts on only their own tickets**, checked on the server on every request.
+- **Everything in the shop is made up.** No real people, addresses or companies.
 
 ## How work is tracked
 
