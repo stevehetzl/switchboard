@@ -57,6 +57,8 @@ export interface Claimed {
     // The ticket's text
     text: string;
     lease: Lease;
+    // An earlier try, since the run was made or last paused, did not end and did not give its claim back
+    stopped: boolean;
 }
 
 // Either the oldest waiting run of a side, or the one run that is named, and then only if it is of the
@@ -425,13 +427,15 @@ export function createStore(db: Database) {
                 if (!rows[0]) return undefined;
                 const { token, claims, text, ...run } = rows[0];
                 const lease = { runId: run.id, token };
-                if (claims <= MAX_CLAIMS) return { run, text, lease };
+                // This claim is counted too, so more than one means that an earlier one is
+                if (claims <= MAX_CLAIMS) return { run, text, lease, stopped: claims > 1 };
                 await giveUp(lease, run, text);
             }
         },
 
         // Gives a claim back on purpose, as a worker that is stopping does: the run goes back in the queue
-        // and the claim doesn't count. False, with nothing written, when the lease is lost.
+        // and the claim doesn't count. False, with nothing written, when the lease is lost. Only between
+        // steps: what a model call that is under way uses would be in no total, and nothing would say so.
         async release(lease: Lease): Promise<boolean> {
             const { rows } = await db.query(
                 `update runs set status = 'queued', claims = claims - 1,

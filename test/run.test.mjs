@@ -37,11 +37,11 @@ function fakeModel(before = () => {}) {
     };
 }
 
-async function setup(text = TICKET) {
+async function setup(text = TICKET, side = 'cloud') {
     const db = fakeStoreDatabase();
     const store = createStore(db);
     const ticket = await store.createTicket({ text, visitorId: 'visitor' });
-    const run = await store.createRun(ticket.id, { side: 'cloud', model: 'm' });
+    const run = await store.createRun(ticket.id, { side, model: 'm' });
     const checkpointer = new MemorySaver();
     const claim = () => store.claim({ runId: run.id, holder: 'worker', leaseSeconds: 60 });
     const go = (claimed, model, more) =>
@@ -95,6 +95,8 @@ test('a run whose lease ended is claimed again and carries on from its last save
     const done = await store.findRun(run.id);
     assert.equal(done.status, 'waiting');
     assert.deepEqual(done.steps.map((step) => step.name), PATH);
+    // The stopped try may have used some for its draft
+    assert.deepEqual([done.tokensIn, done.tokensOut, done.costUsd], [null, null, null]);
 });
 
 test('a run stopped at any save carries on to the same end', async () => {
@@ -112,7 +114,8 @@ test('a run stopped at any save carries on to the same end', async () => {
                 return save(...args);
             };
         }
-        const finished = await go(await claim(), fakeModel(), { checkpointer: failing }).then(
+        const first = fakeModel();
+        const finished = await go(await claim(), first, { checkpointer: failing }).then(
             () => true,
             (error) => {
                 assert.match(error.message, /stopped/);
@@ -122,10 +125,15 @@ test('a run stopped at any save carries on to the same end', async () => {
         if (finished) break;
         stops++;
         db.pass(61);
-        await go(await claim(), fakeModel());
+        const second = fakeModel();
+        await go(await claim(), second);
         const done = await store.findRun(run.id);
         assert.equal(done.reply, REPLY, `after ${allowed} saves`);
         assert.deepEqual(done.steps.map((step) => step.name), PATH, `after ${allowed} saves`);
+        // The path has three calls. With more answers than that, one of them is in no saved step.
+        const lost = first.kinds.length + second.kinds.length > 3;
+        const totals = lost ? [null, null, null] : [30, 15, 0.003];
+        assert.deepEqual([done.tokensIn, done.tokensOut, done.costUsd], totals, `after ${allowed} saves`);
     }
     assert.ok(stops > 5);
 });
@@ -143,8 +151,97 @@ test('a run that reached its pause but was not paused is paused without the mode
     const model = fakeModel();
     await go(await claim(), model);
     assert.deepEqual(model.kinds, []);
-    assert.equal((await store.findRun(run.id)).reply, REPLY);
-    assert.equal((await store.findRun(run.id)).status, 'waiting');
+    const done = await store.findRun(run.id);
+    assert.equal(done.reply, REPLY);
+    assert.equal(done.status, 'waiting');
+    // Nothing was left to ask, so nothing was lost
+    assert.deepEqual(totalsOf(done), [30, 15, 0.003]);
+});
+
+// A checkpointer that saves nothing from what the step made on, as when the process stops right then
+function losing(checkpointer, step) {
+    const failing = new MemorySaver();
+    failing.storage = checkpointer.storage;
+    failing.writes = checkpointer.writes;
+    let stopped = false;
+    for (const name of ['put', 'putWrites']) {
+        const save = failing[name].bind(failing);
+        failing[name] = async (...args) => {
+            stopped ||=
+                name === 'putWrites' &&
+                args[1].some(([channel, value]) => channel === 'steps' && value.some((made) => made.name === step));
+            if (stopped) throw new Error('stopped');
+            return save(...args);
+        };
+    }
+    return failing;
+}
+
+const totalsOf = ({ tokensIn, tokensOut, costUsd }) => [tokensIn, tokensOut, costUsd];
+
+test('a try that stopped after the model answered, before its step was saved, leaves totals not reported', async () => {
+    for (const [side, costUsd] of [['cloud', null], ['mini', 0]]) {
+        const { db, store, run, checkpointer, claim, go } = await setup(TICKET, side);
+        const used = { side, costUsd: side === 'mini' ? 0 : 0.001 };
+        const sided = (model) => ({ complete: async (asked) => ({ ...(await model.complete(asked)), ...used }) });
+        const first = fakeModel();
+        const stopping = { checkpointer: losing(checkpointer, 'draft') };
+        await assert.rejects(go(await claim(), sided(first), stopping), /stopped/);
+        assert.deepEqual(first.kinds, ['sort', 'draft']);
+        db.pass(61);
+
+        // The check rejects the draft once, so that the same try runs the step a second time
+        let checks = 0;
+        const second = sided(fakeModel());
+        const rejecting = {
+            async complete(asked) {
+                const result = await second.complete(asked);
+                if (asked.schema !== CHECK_SCHEMA || ++checks > 1) return result;
+                return { ...result, answer: { problem: 'no', ok: false } };
+            },
+        };
+        await go(await claim(), rejecting);
+        const done = await store.findRun(run.id);
+        assert.equal(done.status, 'waiting');
+        assert.deepEqual(totalsOf(done), [null, null, costUsd], side);
+        const calls = done.steps.filter((step) => step.call);
+        assert.deepEqual(calls.map((step) => step.name), ['sort', 'draft', 'check', 'draft', 'check']);
+        // Only the call of the step that was lost is not reported
+        assert.deepEqual(calls.map((step) => step.call.tokensIn), [10, null, 10, 10, 10], side);
+        assert.equal(calls[1].call.costUsd, costUsd);
+        // The day's spend says that it is at least what is shown. The mini's is known to be nothing.
+        const [today] = await store.sidesToday();
+        assert.equal(today.unpriced, side === 'mini' ? 0 : 1);
+    }
+});
+
+test('a claim given back between steps keeps the totals that are known', async () => {
+    const { store, run, claim, go } = await setup();
+    const stopping = {
+        ...store,
+        saveSteps: async (lease, steps) => {
+            await store.saveSteps(lease, steps);
+            if (steps.at(-1)?.name !== 'sort') return true;
+            await store.release(lease);
+            return false;
+        },
+    };
+    await assert.rejects(go(await claim(), fakeModel(), { store: stopping }), LeaseLost);
+    await go(await claim(), fakeModel());
+    assert.deepEqual(totalsOf(await store.findRun(run.id)), [30, 15, 0.003]);
+});
+
+test('a try that stopped after the decision keeps the totals that are known', async () => {
+    const { db, store, run, checkpointer, claim, go } = await setup();
+    await go(await claim(), fakeModel());
+    await store.decide(run.id, { decision: 'approve' });
+    const stopping = { checkpointer: losing(checkpointer, 'change') };
+    await assert.rejects(go(await claim(), fakeModel(), stopping), /stopped/);
+    db.pass(61);
+    await go(await claim(), fakeModel());
+    const done = await store.findRun(run.id);
+    assert.equal(done.status, 'done');
+    assert.deepEqual(totalsOf(done), [30, 15, 0.003]);
 });
 
 test('a worker that lost its lease stops and leaves the run to the new one', async () => {

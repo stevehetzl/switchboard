@@ -148,7 +148,9 @@ npm run db:setup
 
 `lib/store.ts` holds the tickets and runs, and `lib/run.ts` carries out a run. A worker claims a run
 with a lease and renews it while it works. When a lease ends, the run can be claimed again and carries
-on from its last saved step, and the earlier worker can no longer write to it. A run that was claimed
+on from its last saved step, and the earlier worker can no longer write to it. The earlier try may
+have asked a model for the step that runs again, so that step's tokens and cost, and the run's, show as
+not reported (on the mini the cost stays $0). A run that was claimed
 5 times without finishing is ended as failed at the next claim, and passed to a person. A pause for
 approval starts the count again, and a claim that a stopping worker gives back (`release`) doesn't
 count. To prove the resume on a real database, with a fake model (run by hand, not in CI):
