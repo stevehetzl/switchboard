@@ -1,0 +1,169 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MemorySaver } from '@langchain/langgraph';
+import { CHECK_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
+import { carryOut } from '../lib/run.ts';
+import { createFileShop } from '../lib/shop.ts';
+import { createStore, LeaseLost } from '../lib/store.ts';
+import { fakeStoreDatabase } from './fake-store-database.mjs';
+
+const clock = () => new Date('2030-03-15T12:00:00Z');
+const shop = createFileShop(clock);
+const TICKET = 'Hi, the two mugs from order A1042 are not what I hoped for. Can I get a refund?';
+const REPLY = 'A refund of $28 is possible for order A1042. It waits for approval.';
+const PATH = ['rules', 'sort', 'lookup', 'policy', 'draft', 'check'];
+
+const answers = {
+    sort: { category: 'refund', orderId: 'A1042', language: 'en', needsPerson: false },
+    draft: REPLY,
+    check: { problem: null, ok: true },
+};
+
+// `before` runs as the model is asked, and can throw or wait
+function fakeModel(before = () => {}) {
+    const kinds = [];
+    return {
+        kinds,
+        async complete({ schema }) {
+            const kind = schema === SORT_SCHEMA ? 'sort' : schema === CHECK_SCHEMA ? 'check' : 'draft';
+            kinds.push(kind);
+            await before(kind);
+            const usage = { side: 'cloud', model: 'm', ms: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001 };
+            return { ...usage, answer: answers[kind] };
+        },
+    };
+}
+
+async function setup() {
+    const db = fakeStoreDatabase();
+    const store = createStore(db);
+    const ticket = await store.createTicket({ text: TICKET, visitorId: 'visitor' });
+    const run = await store.createRun(ticket.id, { side: 'cloud', model: 'm' });
+    const checkpointer = new MemorySaver();
+    const claim = () => store.claim({ runId: run.id, holder: 'worker', leaseSeconds: 60 });
+    const go = (claimed, model, more) =>
+        carryOut(claimed, { store, model, shop, clock, checkpointer, leaseSeconds: 60, ...more });
+    return { db, store, ticket, run, checkpointer, claim, go };
+}
+
+test('a claimed run is carried out and finished, with the run as the thread', async () => {
+    const { db, store, ticket, run, checkpointer, claim, go } = await setup();
+    await go(await claim(), fakeModel());
+    const done = await store.findRun(run.id);
+    assert.equal(done.status, 'done');
+    assert.equal(done.outcome, 'needs_approval');
+    assert.equal(done.reply, REPLY);
+    assert.deepEqual(done.proposal, { action: 'refund', orderId: 'A1042', amountCents: 2800 });
+    assert.deepEqual(done.steps.map((step) => step.name), PATH);
+    assert.deepEqual([done.tokensIn, done.tokensOut, done.costUsd], [30, 15, 0.003]);
+    assert.equal(db.tickets.get(ticket.id).status, 'closed');
+    assert.ok(await checkpointer.getTuple({ configurable: { thread_id: run.id } }));
+});
+
+test("a run's steps are written while it goes on", async () => {
+    const { store, run, claim, go } = await setup();
+    let halfway;
+    const model = fakeModel(async (kind) => {
+        if (kind !== 'draft') return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        halfway = await store.findRun(run.id);
+    });
+    await go(await claim(), model);
+    assert.equal(halfway.status, 'running');
+    assert.deepEqual(halfway.steps.map((step) => step.name), PATH.slice(0, 4));
+});
+
+test('a run whose lease ended is claimed again and carries on from its last saved step', async () => {
+    const { db, store, run, claim, go } = await setup();
+    const stop = fakeModel((kind) => {
+        if (kind === 'draft') throw new Error('stopped');
+    });
+    await assert.rejects(go(await claim(), stop), /stopped/);
+    assert.equal(await claim(), undefined);
+    db.pass(61);
+    const model = fakeModel();
+    await go(await claim(), model);
+    assert.deepEqual(model.kinds, ['draft', 'check']);
+    const done = await store.findRun(run.id);
+    assert.equal(done.status, 'done');
+    assert.deepEqual(done.steps.map((step) => step.name), PATH);
+});
+
+test('a run stopped at any save carries on to the same end', async () => {
+    let stops = 0;
+    for (let allowed = 0; ; allowed++) {
+        const { db, store, run, checkpointer, claim, go } = await setup();
+        let saves = 0;
+        const failing = new MemorySaver();
+        failing.storage = checkpointer.storage;
+        failing.writes = checkpointer.writes;
+        for (const name of ['put', 'putWrites']) {
+            const save = failing[name].bind(failing);
+            failing[name] = async (...args) => {
+                if (++saves > allowed) throw new Error('stopped');
+                return save(...args);
+            };
+        }
+        const finished = await go(await claim(), fakeModel(), { checkpointer: failing }).then(
+            () => true,
+            (error) => {
+                assert.match(error.message, /stopped/);
+                return false;
+            },
+        );
+        if (finished) break;
+        stops++;
+        db.pass(61);
+        await go(await claim(), fakeModel());
+        const done = await store.findRun(run.id);
+        assert.equal(done.reply, REPLY, `after ${allowed} saves`);
+        assert.deepEqual(done.steps.map((step) => step.name), PATH, `after ${allowed} saves`);
+    }
+    assert.ok(stops > 5);
+});
+
+test('a run that reached its end but was not finished is finished without the model', async () => {
+    const { db, store, run, claim, go } = await setup();
+    const unfinished = {
+        ...store,
+        finish: async () => {
+            throw new Error('stopped');
+        },
+    };
+    await assert.rejects(go(await claim(), fakeModel(), { store: unfinished }), /stopped/);
+    db.pass(61);
+    const model = fakeModel();
+    await go(await claim(), model);
+    assert.deepEqual(model.kinds, []);
+    assert.equal((await store.findRun(run.id)).reply, REPLY);
+});
+
+test('a worker that lost its lease stops and leaves the run to the new one', async () => {
+    const { db, store, run, claim, go } = await setup();
+    let second;
+    const slow = fakeModel(async (kind) => {
+        if (kind !== 'draft') return;
+        db.pass(61);
+        second = await claim();
+    });
+    await assert.rejects(go(await claim(), slow), LeaseLost);
+    // It did not go on to the check
+    assert.deepEqual(slow.kinds, ['sort', 'draft']);
+    const taken = await store.findRun(run.id);
+    assert.equal(taken.status, 'running');
+    assert.equal(taken.reply, null);
+    await go(second, fakeModel());
+    assert.equal((await store.findRun(run.id)).status, 'done');
+});
+
+test('the lease is renewed while the run goes on, and no longer after it', async () => {
+    const { db, claim, go } = await setup();
+    const renewals = () => db.log.filter((sql) => sql.startsWith('update runs set lease_until')).length;
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const model = fakeModel((kind) => (kind === 'draft' ? wait(100) : undefined));
+    await go(await claim(), model, { leaseSeconds: 0.06 });
+    const during = renewals();
+    assert.ok(during >= 2, `${during} renewals`);
+    await wait(60);
+    assert.equal(renewals(), during);
+});

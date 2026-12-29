@@ -1,0 +1,230 @@
+// Tickets and their runs. A run is one try at a ticket by the graph, and the queue of work is the runs
+// that are not done. Whoever works on a run holds a lease on it: claiming gives one, it ends unless it
+// is renewed, and every write of a worker is refused once it no longer holds it. All times are the
+// database's, so that two machines with different clocks agree on when a lease ends.
+import { transaction } from './db.ts';
+import type { Database, Queryable } from './db.ts';
+import type { Outcome, Proposal, Step } from './graph/index.ts';
+import type { Side } from './model.ts';
+
+export interface Ticket {
+    id: string;
+    text: string;
+    visitorId: string;
+    status: 'open' | 'closed';
+    createdAt: Date;
+}
+
+export interface Run {
+    id: string;
+    ticketId: string;
+    side: Side;
+    model: string;
+    status: 'queued' | 'running' | 'done';
+    createdAt: Date;
+    startedAt: Date | null;
+    finishedAt: Date | null;
+    tokensIn: number | null;
+    tokensOut: number | null;
+    costUsd: number | null;
+    steps: Step[];
+    outcome: Outcome | null;
+    reply: string | null;
+    proposal: Proposal | null;
+    leaseHolder: string | null;
+    leaseUntil: Date | null;
+}
+
+export interface Lease {
+    runId: string;
+    // New for each claim, so that an earlier claim by the same holder can't write
+    token: string;
+}
+
+export interface Claimed {
+    run: Run;
+    // The ticket's text
+    text: string;
+    lease: Lease;
+}
+
+// Either the oldest waiting run of a side, or the one run that is named
+export type Claim = { holder: string; leaseSeconds: number } & ({ side: Side } | { runId: string });
+
+// What a run ended with
+export interface Ending {
+    steps: Step[];
+    outcome: Outcome | null;
+    reply: string | null;
+    proposal: Proposal | null;
+}
+
+export class LeaseLost extends Error {
+    constructor(runId: string) {
+        super(`The lease on run ${runId} is lost`);
+        this.name = 'LeaseLost';
+    }
+}
+
+const TICKET = 'id, text, visitor_id as "visitorId", status, created_at as "createdAt"';
+
+const RUN = `runs.id, runs.ticket_id as "ticketId", runs.side, runs.model, runs.status,
+    runs.created_at as "createdAt", runs.started_at as "startedAt", runs.finished_at as "finishedAt",
+    runs.tokens_in as "tokensIn", runs.tokens_out as "tokensOut", runs.cost_usd as "costUsd",
+    runs.steps, runs.outcome, runs.reply, runs.proposal,
+    runs.lease_holder as "leaseHolder", runs.lease_until as "leaseUntil"`;
+
+// The lease of $1 and $2 is still held
+const HELD = `id = $1 and lease_token = $2 and status = 'running' and lease_until > now()`;
+
+// One statement, so that two workers never take the same run: the second skips the locked row
+const CLAIM = `update runs set status = 'running', started_at = coalesce(runs.started_at, now()),
+        lease_holder = $1, lease_token = gen_random_uuid(), lease_until = now() + make_interval(secs => $2)
+    from tickets
+    where tickets.id = runs.ticket_id and runs.id = (
+        select id from runs
+        where (status = 'queued' or (status = 'running' and lease_until <= now()))
+            and ($3::text is null or side = $3) and ($4::uuid is null or id = $4)
+        order by created_at, id
+        limit 1
+        for update skip locked
+    )
+    returning ${RUN}, runs.lease_token as "token", tickets.text`;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Postgres takes no NUL character, in text or in JSON, and no half of a surrogate pair in JSON. A ticket
+// or a model could hold either, and a step's result cut through an emoji ends in such a half.
+const clean = (text: string) => text.replaceAll('\0', '').toWellFormed();
+const json = (value: unknown) => JSON.stringify(value, (_, v) => (typeof v === 'string' ? clean(v) : v));
+
+// The sum over the steps' model calls. Null when a call didn't report the number.
+function total(steps: Step[], key: 'tokensIn' | 'tokensOut' | 'costUsd'): number | null {
+    let sum: number | null = 0;
+    for (const { call } of steps) {
+        if (!call) continue;
+        const value = call[key];
+        sum = sum === null || value === null ? null : sum + value;
+    }
+    return sum;
+}
+
+const progress = (steps: Step[]) => [
+    json(steps),
+    total(steps, 'tokensIn'),
+    total(steps, 'tokensOut'),
+    total(steps, 'costUsd'),
+];
+
+// Keeps the run from being claimed until the transaction ends, so that what it writes is written by
+// the worker that holds the run
+export async function holdLease(connection: Queryable, lease: Lease): Promise<void> {
+    const { rows } = await connection.query(`select id from runs where ${HELD} for share`, [lease.runId, lease.token]);
+    if (rows.length === 0) throw new LeaseLost(lease.runId);
+}
+
+export function createStore(db: Database) {
+    return {
+        async createTicket({ text, visitorId }: { text: string; visitorId: string }): Promise<Ticket> {
+            const { rows } = await db.query<Ticket>(
+                `insert into tickets (text, visitor_id) values ($1, $2) returning ${TICKET}`,
+                [clean(text), visitorId],
+            );
+            return rows[0];
+        },
+
+        // A ticket can have more than one run. A new one opens it again.
+        async createRun(ticketId: string, { side, model }: { side: Side; model: string }): Promise<Run> {
+            const { rows } = await db.query<Run>(
+                `with opened as (update tickets set status = 'open' where id = $1 returning id)
+                insert into runs (ticket_id, side, model) select id, $2, $3 from opened returning ${RUN}`,
+                [ticketId, side, model],
+            );
+            if (!rows[0]) throw new Error(`There is no ticket ${ticketId}`);
+            return rows[0];
+        },
+
+        async findTicket(id: string): Promise<Ticket | undefined> {
+            if (!UUID.test(id)) return undefined;
+            return (await db.query<Ticket>(`select ${TICKET} from tickets where id = $1`, [id])).rows[0];
+        },
+
+        async findRun(id: string): Promise<Run | undefined> {
+            if (!UUID.test(id)) return undefined;
+            return (await db.query<Run>(`select ${RUN} from runs where id = $1`, [id])).rows[0];
+        },
+
+        async ticketRuns(ticketId: string): Promise<Run[]> {
+            if (!UUID.test(ticketId)) return [];
+            const sql = `select ${RUN} from runs where ticket_id = $1 order by created_at, id`;
+            return (await db.query<Run>(sql, [ticketId])).rows;
+        },
+
+        // Takes a run that is queued, or whose lease ended. Undefined when there is none to take.
+        async claim(wanted: Claim): Promise<Claimed | undefined> {
+            const { rows } = await db.query<Run & { token: string; text: string }>(CLAIM, [
+                wanted.holder,
+                wanted.leaseSeconds,
+                'side' in wanted ? wanted.side : null,
+                'runId' in wanted ? wanted.runId : null,
+            ]);
+            if (!rows[0]) return undefined;
+            const { token, text, ...run } = rows[0];
+            return { run, text, lease: { runId: run.id, token } };
+        },
+
+        // False when the lease is lost, also when it ended and nobody has claimed the run since
+        async renew(lease: Lease, leaseSeconds: number): Promise<boolean> {
+            const { rows } = await db.query(
+                `update runs set lease_until = now() + make_interval(secs => $3) where ${HELD} returning id`,
+                [lease.runId, lease.token, leaseSeconds],
+            );
+            return rows.length > 0;
+        },
+
+        // The steps so far and what they used. False, with nothing written, when the lease is lost.
+        async saveSteps(lease: Lease, steps: Step[]): Promise<boolean> {
+            const { rows } = await db.query(
+                `update runs set steps = $3, tokens_in = $4, tokens_out = $5, cost_usd = $6
+                where ${HELD} returning id`,
+                [lease.runId, lease.token, ...progress(steps)],
+            );
+            return rows.length > 0;
+        },
+
+        // Ends the run and its lease, and closes the ticket if this was its last open run. False, with
+        // nothing written, when the lease is lost.
+        async finish(lease: Lease, { steps, outcome, reply, proposal }: Ending): Promise<boolean> {
+            return transaction(db, async (connection) => {
+                // Locked first, so that of two runs ending at once the second sees the first as done
+                await connection.query(
+                    'select id from tickets where id = (select ticket_id from runs where id = $1) for update',
+                    [lease.runId],
+                );
+                const { rows } = await connection.query<{ ticketId: string }>(
+                    `update runs set status = 'done', finished_at = now(), steps = $3, tokens_in = $4,
+                        tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9,
+                        lease_holder = null, lease_token = null, lease_until = null
+                    where ${HELD} returning ticket_id as "ticketId"`,
+                    [
+                        lease.runId,
+                        lease.token,
+                        ...progress(steps),
+                        outcome,
+                        reply === null ? null : clean(reply),
+                        proposal === null ? null : json(proposal),
+                    ],
+                );
+                if (!rows[0]) return false;
+                await connection.query(
+                    `update tickets set status = 'closed'
+                    where id = $1 and not exists (select 1 from runs where ticket_id = $1 and status <> 'done')`,
+                    [rows[0].ticketId],
+                );
+                return true;
+            });
+        },
+    };
+}
+
+export type Store = ReturnType<typeof createStore>;

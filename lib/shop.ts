@@ -63,7 +63,7 @@ export interface Shop {
 }
 
 // An order as it is stored: its dates are days before today (negative is in the future).
-interface OrderRow {
+export interface OrderRow {
     id: string;
     customerId: string;
     lines: { productId: string; quantity: number }[];
@@ -76,10 +76,29 @@ interface OrderRow {
     refundedCents?: number;
 }
 
-const customers: Customer[] = customerRows;
-const orders: OrderRow[] = orderRows;
-const products: Product[] = productRows;
-const helpPages: HelpPage[] = helpRows;
+export interface ShopData {
+    customers: Customer[];
+    orders: OrderRow[];
+    products: Product[];
+    helpPages: HelpPage[];
+}
+
+export const SHOP_DATA: ShopData = {
+    customers: customerRows,
+    orders: orderRows,
+    products: productRows,
+    helpPages: helpRows
+};
+
+// Where a shop's rows come from: the files in data/, or the database. A customer's orders come in the
+// order of their ids, and the products and help pages in the order data/ has them.
+export interface ShopRows {
+    order(id: string): Promise<OrderRow | undefined>;
+    customerOrders(customerId: string): Promise<OrderRow[]>;
+    customer(id: string): Promise<Customer | undefined>;
+    products(): Promise<Product[]>;
+    helpPages(): Promise<HelpPage[]>;
+}
 
 export function dateDaysAgo(days: number, clock: Clock): string {
     const now = clock();
@@ -95,7 +114,7 @@ function statusOf(row: OrderRow): OrderStatus {
     return 'not_shipped';
 }
 
-function toOrder(row: OrderRow, clock: Clock): Order {
+function toOrder(row: OrderRow, products: Product[], clock: Clock): Order {
     // Read the clock once, so that one order's dates agree across midnight.
     const now = clock();
     const date = (days: number | undefined) => (days === undefined ? null : dateDaysAgo(days, () => now));
@@ -157,30 +176,46 @@ function search<T>(items: T[], words: string, heading: (item: T) => string, text
         .map(({ item }) => structuredClone(item));
 }
 
-export function createFileShop(clock: Clock): Shop {
+// What the agent asks a shop, answered the same way whatever holds the rows
+export function createShop(rows: ShopRows, clock: Clock): Shop {
     return {
         async findOrder(id) {
-            const wanted = id.trim().toUpperCase();
-            const row = orders.find((o) => o.id === wanted);
-            return row && toOrder(row, clock);
+            const row = await rows.order(id.trim().toUpperCase());
+            return row && toOrder(row, await rows.products(), clock);
         },
         async findCustomer(id) {
-            const customer = customers.find((c) => c.id === id);
+            const customer = await rows.customer(id);
             return customer && structuredClone(customer);
         },
         async customerOrders(customerId) {
-            return orders.filter((o) => o.customerId === customerId).map((o) => toOrder(o, clock));
+            const orders = await rows.customerOrders(customerId);
+            const products = await rows.products();
+            return orders.map((row) => toOrder(row, products, clock));
         },
         async findProducts(words) {
             return search(
-                products,
+                await rows.products(),
                 words,
                 (p) => `${p.name} ${p.category}`,
                 (p) => `${p.materials.join(' ')} ${p.description}`
             );
         },
         async findHelpPages(words) {
-            return search(helpPages, words, (p) => p.title, (p) => p.body);
+            return search(await rows.helpPages(), words, (p) => p.title, (p) => p.body);
         }
     };
+}
+
+export function createFileShop(clock: Clock): Shop {
+    const { customers, orders, products, helpPages } = SHOP_DATA;
+    return createShop(
+        {
+            order: async (id) => orders.find((o) => o.id === id),
+            customerOrders: async (customerId) => orders.filter((o) => o.customerId === customerId),
+            customer: async (id) => customers.find((c) => c.id === id),
+            products: async () => products,
+            helpPages: async () => helpPages
+        },
+        clock
+    );
 }
