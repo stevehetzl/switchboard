@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { checkReply } from '../lib/graph/check.ts';
 import { createSupportGraph, HOLDING_REPLY } from '../lib/graph/index.ts';
 import { CHECK_SCHEMA, checkMessages, draftMessages } from '../lib/graph/prompts.ts';
 import { createModel, sideSettings } from '../lib/model.ts';
@@ -26,6 +27,18 @@ test('the check is told what a correct reply may do', () => {
     assert.match(system, /need not use every fact.*in another language than the facts/);
     assert.match(system, /"Today is" gives today's date and nothing else/);
     assert.match(system, /may say that it will be done once it is approved/);
+});
+
+test('the check is not told that code looked up a number that it did not', () => {
+    for (const reply of ['It will arrive on the 20th.', 'We will pay back 500 once approved.']) {
+        assert.equal(checkReply(reply, facts, 'en'), null, reply);
+    }
+    assert.match(system, /such as a day without its month or a sum without its currency, was not looked up/);
+    assert.match(system, /it is wrong if it is not in the facts\./);
+    // What the prompt says was found is what the code rejects when the facts lack it
+    for (const said of ['March 20', '2030-03-20', '$500', '500 euros', '50%', 'A9999']) {
+        assert.match(checkReply(`It says ${said}.`, facts, 'en') ?? '', /not in the facts/, said);
+    }
 });
 
 test('the check gives its verdict first, in the schema and in the prompt', () => {
