@@ -12,7 +12,7 @@ test('only the sample ticket with a legal threat has a danger word', () => {
     }
 });
 
-test('injury and fire are caught, whoever they happened to', () => {
+test('injury, fire and legal threats are caught in their other forms', () => {
     for (const [text, danger] of [
         ['My son cut his finger on the mirror.', 'injury'],
         ['She cut her hand.', 'injury'],
@@ -20,6 +20,17 @@ test('injury and fire are caught, whoever they happened to', () => {
         ['Mi hijo se cortó con el espejo.', 'injury'],
         ['The lamp keeps giving me electric shocks.', 'fire'],
         ['La lámpara da descargas eléctricas.', 'fire'],
+        ['Me he cortado con el espejo.', 'injury'],
+        ['El cristal me ha cortado.', 'injury'],
+        ['El cristal me cortó.', 'injury'],
+        ['The broken mug cut me.', 'injury'],
+        ['The mirror cut my son.', 'injury'],
+        ['My daughter got cut on the frame.', 'injury'],
+        ['I got shocked when I touched the lamp.', 'fire'],
+        ['The lamp shocked my son.', 'fire'],
+        ['Voy a demandarlos.', 'legal'],
+        ['Voy a demandarles.', 'legal'],
+        ['Los demandaré.', 'legal'],
     ]) {
         assert.equal(findDanger(text)?.danger, danger, text);
     }
@@ -46,6 +57,35 @@ test('damage is read unless it is denied', () => {
         'No llegó rota.',
     ]) {
         assert.ok(!claimsDamage(text), text);
+    }
+});
+
+test('damage the customer did, or having no money, is not damage on arrival', () => {
+    for (const text of [
+        'I broke the lamp from A1023 yesterday, can I have a refund?',
+        "I've accidentally cracked it.",
+        'I dropped and cracked the vase.',
+        'I dropped it and now it is broken.',
+        'My son broke the mirror.',
+        "I'm broke, please refund order A1023.",
+        'We are completely broke.',
+        'Lo rompí.',
+        'Se me rompió.',
+        'Lo he roto.',
+        'Se me ha roto la taza.',
+        'Se me cayó y está rota.',
+    ]) {
+        assert.ok(!claimsDamage(text), text);
+    }
+    for (const text of [
+        "I'm broke, and the mug arrived broken.",
+        'I got a broken lamp.',
+        'I think the box I received was damaged.',
+        'I dropped you a note before. The mug arrived cracked.',
+        'He recibido la taza rota.',
+        'Me ha llegado roto.',
+    ]) {
+        assert.ok(claimsDamage(text), text);
     }
 });
 

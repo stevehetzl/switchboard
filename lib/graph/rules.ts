@@ -13,12 +13,12 @@ export interface Alarm {
 
 // A word too many only costs a person a look, so these lean towards catching. English, then Spanish.
 const DANGER: [Danger, RegExp][] = [
-    ['injury', /\b(injur(e|es|ed|y|ies|ing)|hurt|bleed(s|ing)?|hospital|cut (myself|himself|herself|themselves|(my|his|her|their) (hands?|fingers?|foot|feet|arms?|legs?)))\b/],
-    ['injury', /\b(herid[oa]s?|herirse|lesion(es|ado|ada)?|lastim(e|o|ado|ada|ar|arse)|sangr(e|ando)|me corte|se (corto|cortaron|ha cortado))\b/],
-    ['fire', /\b(fire|flames?|burn(s|ed|t|ing)?|smok(e|ed|ing)|spark(s|ed|ing)?|explo(de|ded|des|sion)|electrocut\w*|(electric(al)?|an?) shocks?|shocked me|short[- ]circuit\w*|overheat\w*)\b/],
+    ['injury', /\b(injur(e|es|ed|y|ies|ing)|hurt|bleed(s|ing)?|hospital|got cut|cut (myself|himself|herself|themselves|me|him|her|us|them|(my|his|her|their) (hands?|fingers?|foot|feet|arms?|legs?)|(my|our) (son|daughter|child|children|kids?|baby|wife|husband|partner|mum|mom|dad)))\b/],
+    ['injury', /\b(herid[oa]s?|herirse|lesion(es|ado|ada)?|lastim(e|o|ado|ada|ar|arse)|sangr(e|ando)|(me|te|se|le|nos|les) (cort(e|o|aron)|(he|has|ha|hemos|han) cortado))\b/],
+    ['fire', /\b(fire|flames?|burn(s|ed|t|ing)?|smok(e|ed|ing)|spark(s|ed|ing)?|explo(de|ded|des|sion)|electrocut\w*|(electric(al)?|an?) shocks?|shocked|shocks (me|him|her|us|them|my)|short[- ]circuit\w*|overheat\w*)\b/],
     ['fire', /\b(fuego|incendi\w+|en llamas|ardiendo|quem(o|a|e|ado|ada|ando|adura|aduras|arse)|humo|chispas?|explot(o|a|ado)|electrocut\w*|descargas? electricas?|cortocircuito)\b/],
     ['legal', /\b(lawyers?|attorneys?|solicitors?|lawsuit|legal|sue[ds]?|suing|court|small claims|police|trading standards)\b/],
-    ['legal', /\b(abogad[oa]s?|demanda(r|re|remos|do|da)?|denunci\w+|tribunal(es)?|juzgado|juicio|la corte|policia)\b/],
+    ['legal', /\b(abogad[oa]s?|demand(a\w*|o|en|emos)|denunci\w+|tribunal(es)?|juzgado|juicio|la corte|policia)\b/],
     ['theft', /\b(stolen|stole|theft|thief|robbed|fraud\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
     ['theft', /\b(robad[oa]s?|robaron|robo|ladron|fraude|fraudulent[oa]s?|estafa\w*|cargo no autorizado)\b/],
 ];
@@ -33,6 +33,21 @@ const BETWEEN =
     'a|an|any|single|at all|even|actually|visibly|visible|signs? of|is|are|was|were|be|been|being|arrived?|arrives|come|came|got|get|looks?|seems?|' +
     'un|una|esta|estan|estaba|estaban|ha|han|sido|llego|llegaron|llegado|viene|vino';
 const DENIED = new RegExp(`(\\b(not|no|never|nothing|without|sin|ni|nada)\\b|n't\\b)( +(${BETWEEN})){0,2} +$`);
+
+// Damage that the customer says they did is not damage that an item arrived with, and "broke" can mean
+// having no money. Both are read in the words before.
+const OWN_DOING = new RegExp(
+    [
+        // "I broke", "we've cracked", "my son smashed"
+        "\\b(i|we|my (son|daughter|child|kid|dog|cat))('ve| have| has| had)?( +(accidentally|just|then|also|stupidly))* +$",
+        // "I dropped it and it cracked", to the end of the sentence
+        "\\b(i|we)('ve| have| had)?( +accidentally)? +(dropped|knocked)\\b[^.!?]*$",
+        // "lo he roto", "se me ha roto", "se me cayo y esta roto"
+        '\\b(he|hemos|se (me|nos) (ha|han))( +(lo|la|los|las))? +$',
+        '\\b(se (me|nos) cayo|(lo|la) deje caer)\\b[^.!?]*$',
+    ].join('|'),
+);
+const NO_MONEY = /\b(i'm|i am|we're|we are|went|going|flat)( +(so|a bit|completely|totally|really|pretty|now))* +$/;
 
 export function plain(text: string): string {
     return text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[‘’]/g, "'");
@@ -53,7 +68,10 @@ export function findDanger(ticket: string): Alarm | null {
 
 export function claimsDamage(ticket: string): boolean {
     const text = folded(ticket);
-    return [...text.matchAll(DAMAGE)].some(({ index }) => !DENIED.test(text.slice(0, index)));
+    return [...text.matchAll(DAMAGE)].some(({ 0: word, index }) => {
+        const before = text.slice(0, index);
+        return !DENIED.test(before) && !OWN_DOING.test(before) && !(word === 'broke' && NO_MONEY.test(before));
+    });
 }
 
 // The order numbers of the shop's form that a ticket names
