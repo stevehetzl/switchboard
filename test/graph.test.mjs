@@ -263,6 +263,12 @@ test('a language that the sort does not give as a code is read by code', async (
     assert.equal(state.reply, HOLDING_REPLY.es);
 });
 
+test('a short Spanish ticket with a danger word gets the Spanish holding reply', async () => {
+    const { state, kinds } = await run('Me quemé.');
+    assert.equal(state.reply, HOLDING_REPLY.es);
+    assert.deepEqual(kinds, []);
+});
+
 test('a Spanish ticket whose sort fails gets the Spanish holding reply', async () => {
     const sort = new ModelError('timeout', 'mini', 'Too slow');
     const { state, names } = await run('¿Dónde está mi pedido?', { sort });

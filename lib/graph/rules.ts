@@ -14,18 +14,19 @@ export interface Alarm {
 // The sort is asked for the same dangers (prompts.ts), for the wordings that this list misses.
 // A word too many only costs a person a look, so these lean towards catching, and a verb needs all
 // its forms: by its stem, where no other word shares it ("rob" is also in "robot"). English, then Spanish.
-const DANGER: [Danger, RegExp][] = [
-    ['injury', /\b(injur(e|es|ed|y|ies|ing)|hurt(s|ing)?|bled|bleed(s|ing)?|hospital|(got|was|were|been) cut|cut(s|ting)? (myself|himself|herself|themselves|me|him|her|us|them|(my|his|her|their|our) \w+))\b/],
-    ['injury', /\b(herid[oa]s?|herir\w*|hier(e|en|o)|hir(io|ieron|iendo)|lesion\w*|lastim(?!as?\b)\w+|(me|te|se|le|nos|les) lastima|sangr(?!ia)\w+|(me|te|se|le|nos|les) (cort(e|o|a|an|aron|ando)|(he|has|ha|hemos|han) cortado))\b/],
-    ['fire', /\b(fire|flames?|burn(s|ed|t|ing)?|smok(e|es|ed|ing)|spark(s|ed|ing)?|explo(d\w+|sions?)|electrocut\w*|(electric(al)?|an?) shocks?|shocked|shock(s|ing)? (me|him|her|us|them|my)|short[- ]circuit\w*|overheat\w*)\b/],
-    ['fire', /\b(fuego|incendi\w+|en llamas|ard(e|en|er|ia|io|ieron|iendo|ido)|quem\w+|humo|chispas?|explot\w+|electrocut\w*|descargas? electricas?|cortocircuito)\b/],
-    ['legal', /\b(lawyers?|attorneys?|solicitors?|lawsuit|legal|sue[ds]?|suing|court|small claims|police|trading standards)\b/],
-    ['legal', /\b(abogad[oa]s?|demand(a\w*|o|en|emos)|denunci\w+|tribunal(es)?|juzgado|juicio|la corte|policia)\b/],
-    ['theft', /\b(steal(s|ing)?|stolen|stole|theft|thief|thieves|rob(s|bed|bing|bery)|fraud\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
-    ['theft', /\b(rob(o|a|an|ar|aron|ando|ad[oa]s?|arme|arnos)|ladron(es)?|fraude|fraudulent[oa]s?|estafa\w*|cargo no autorizado)\b/],
+const DANGER: [Danger, 'en' | 'es', RegExp][] = [
+    ['injury', 'en', /\b(injur(e|es|ed|y|ies|ing)|hurt(s|ing)?|bled|bleed(s|ing)?|hospital|(got|was|were|been) cut|cut(s|ting)? (myself|himself|herself|themselves|me|him|her|us|them|(my|his|her|their|our) \w+))\b/],
+    ['injury', 'es', /\b(herid[oa]s?|herir\w*|hier(e|en|o)|hir(io|ieron|iendo)|lesion\w*|lastim(?!as?\b)\w+|(me|te|se|le|nos|les) lastima|sangr(?!ia)\w+|(me|te|se|le|nos|les) (cort(e|o|a|an|aron|ando)|(he|has|ha|hemos|han) cortado))\b/],
+    ['fire', 'en', /\b(fire|flames?|burn(s|ed|t|ing)?|smok(e|es|ed|ing)|spark(s|ed|ing)?|explo(d\w+|sions?)|electrocut\w*|(electric(al)?|an?) shocks?|shocked|shock(s|ing)? (me|him|her|us|them|my)|short[- ]circuit\w*|overheat\w*)\b/],
+    ['fire', 'es', /\b(fuego|incendi\w+|en llamas|ard(e|en|er|ia|io|ieron|iendo|ido)|quem\w+|humo|chispas?|explot\w+|electrocut\w*|descargas? electricas?|cortocircuito)\b/],
+    ['legal', 'en', /\b(lawyers?|attorneys?|solicitors?|lawsuit|legal|sue[ds]?|suing|court|small claims|police|trading standards)\b/],
+    ['legal', 'es', /\b(abogad[oa]s?|demand(a\w*|o|en|emos)|denunci\w+|tribunal(es)?|juzgado|juicio|la corte|policia)\b/],
+    ['theft', 'en', /\b(steal(s|ing)?|stolen|stole|theft|thief|thieves|rob(s|bed|bing|bery)|fraud\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
+    ['theft', 'es', /\b(rob(o|a|an|ar|aron|ando|ad[oa]s?|arme|arnos)|ladron(es)?|fraude|fraudulent[oa]s?|estafa\w*|cargo no autorizado)\b/],
 ];
-// Signs that a ticket is in Spanish. A danger word can't tell: "hospital" and "legal" are both.
-const SPANISH = /[¿¡]|\b(el|la|los|las|una|mi|mis|se|que|con|del|por|hola|gracias|estoy|voy|han)\b/;
+// Signs that a ticket is in Spanish, read with its accents. Not "é", which is in "café" too. A word of
+// the English danger list can't tell: "hospital" and "legal" are both.
+const SPANISH = /[¿¡áíóúñ]|\b(el|la|los|las|un|una|unos|unas|es|fue|esta|nos|muy|pero|para|quiero|quisiera|queria|necesito|tengo|puedo|donde|cuando|pedido|dinero|lampara|taza|mi|mis|se|que|con|del|por|hola|gracias|estoy|voy|han)\b/;
 
 const DAMAGE =
     'damaged?|broken?|broke|crack(ed|s)?|chipped|shattered|smashed|torn|dented|defective|faulty|rot[oa]s?|danad[oa]s?|rajad[oa]s?|agrietad[oa]s?|grietas?|astillad[oa]s?|abollad[oa]s?|defectuos[oa]s?|rasgad[oa]s?';
@@ -68,14 +69,14 @@ function folded(text: string): string {
 
 // Read by code, for a ticket that no model has read
 export function languageOf(ticket: string): 'en' | 'es' {
-    return SPANISH.test(folded(ticket)) ? 'es' : 'en';
+    return SPANISH.test(ticket.normalize('NFC').toLowerCase()) || SPANISH.test(folded(ticket)) ? 'es' : 'en';
 }
 
 export function findDanger(ticket: string): Alarm | null {
     const text = folded(ticket);
-    for (const [danger, words] of DANGER) {
+    for (const [danger, language, words] of DANGER) {
         const found = words.exec(text);
-        if (found) return { danger, language: languageOf(ticket), word: found[0] };
+        if (found) return { danger, language: language === 'es' ? 'es' : languageOf(ticket), word: found[0] };
     }
     return null;
 }

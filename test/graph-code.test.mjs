@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import tickets from '../data/sample-tickets.json' with { type: 'json' };
 import { checkReply, MAX_WORDS } from '../lib/graph/check.ts';
-import { claimsDamage, findDanger, orderIdIn } from '../lib/graph/rules.ts';
+import { claimsDamage, findDanger, languageOf, orderIdIn } from '../lib/graph/rules.ts';
 
 test('only the sample ticket with a legal threat has a danger word', () => {
     for (const { id, text } of tickets) assert.equal(findDanger(text) !== null, id === 'legal-threat', id);
@@ -56,6 +56,19 @@ test('injury, fire and legal threats are caught in their other forms', () => {
     ]) {
         assert.equal(findDanger(text)?.danger, danger, text);
     }
+});
+
+test('the language is read by code', () => {
+    for (const text of ['Me quemé un dedo.', 'Quiero denunciar un cargo no autorizado.', 'Tengo un abogado.', 'Me roban.']) {
+        assert.equal(findDanger(text)?.language, 'es', text);
+    }
+    for (const text of ['Quiero cambiar mi dirección', 'Necesito ayuda', 'Dónde está mi pedido']) {
+        assert.equal(languageOf(text), 'es', text);
+    }
+    for (const text of ['The lamp burned my hand.', 'My café table is on fire.', 'Is it legal?']) {
+        assert.equal(findDanger(text)?.language, 'en', text);
+    }
+    for (const { id, text } of tickets) assert.equal(languageOf(text), id.includes('spanish') ? 'es' : 'en', id);
 });
 
 test('damage is read unless it is denied', () => {
