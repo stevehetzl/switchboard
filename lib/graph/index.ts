@@ -14,7 +14,7 @@ import { checkReply } from './check.ts';
 import { lookUp, policyFact } from './facts.ts';
 import type { Category } from './facts.ts';
 import { CATEGORIES, CHECK_SCHEMA, SORT_SCHEMA, checkMessages, draftMessages, sortMessages } from './prompts.ts';
-import { claimsDamage, findDanger, orderIdIn } from './rules.ts';
+import { claimsDamage, findDanger, languageOf, orderIdIn } from './rules.ts';
 
 export const DRAFTS = 2;
 
@@ -135,7 +135,8 @@ export function createSupportGraph({ model, shop, clock, checkpointer }: GraphDe
     function rules({ ticket }: TicketState) {
         const step = timer('rules');
         const alarm = findDanger(ticket);
-        if (!alarm) return { steps: step('No danger words') };
+        // The sort says the language; until then, and if it fails, it is what code reads
+        if (!alarm) return { language: languageOf(ticket), steps: step('No danger words') };
         const personReason = `Danger word "${alarm.word}" (${alarm.danger}): a person handles this.`;
         return { language: alarm.language, personReason, steps: step(personReason) };
     }

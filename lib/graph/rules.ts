@@ -11,10 +11,11 @@ export interface Alarm {
     word: string;
 }
 
+// The sort is asked for the same dangers (prompts.ts), for the wordings that this list misses.
 // A word too many only costs a person a look, so these lean towards catching, and a verb needs all
 // its forms: by its stem, where no other word shares it ("rob" is also in "robot"). English, then Spanish.
 const DANGER: [Danger, RegExp][] = [
-    ['injury', /\b(injur(e|es|ed|y|ies|ing)|hurt(s|ing)?|bled|bleed(s|ing)?|hospital|got cut|cut(s|ting)? (myself|himself|herself|themselves|me|him|her|us|them|(my|his|her|their|our) (hands?|fingers?|foot|feet|arms?|legs?)|(my|our) (son|daughter|child|children|kids?|baby|wife|husband|partner|mum|mom|dad)))\b/],
+    ['injury', /\b(injur(e|es|ed|y|ies|ing)|hurt(s|ing)?|bled|bleed(s|ing)?|hospital|(got|was|were|been) cut|cut(s|ting)? (myself|himself|herself|themselves|me|him|her|us|them|(my|his|her|their|our) \w+))\b/],
     ['injury', /\b(herid[oa]s?|herir\w*|hier(e|en|o)|hir(io|ieron|iendo)|lesion\w*|lastim(?!as?\b)\w+|(me|te|se|le|nos|les) lastima|sangr(?!ia)\w+|(me|te|se|le|nos|les) (cort(e|o|a|an|aron|ando)|(he|has|ha|hemos|han) cortado))\b/],
     ['fire', /\b(fire|flames?|burn(s|ed|t|ing)?|smok(e|es|ed|ing)|spark(s|ed|ing)?|explo(d\w+|sions?)|electrocut\w*|(electric(al)?|an?) shocks?|shocked|shock(s|ing)? (me|him|her|us|them|my)|short[- ]circuit\w*|overheat\w*)\b/],
     ['fire', /\b(fuego|incendi\w+|en llamas|ard(e|en|er|ia|io|ieron|iendo|ido)|quem\w+|humo|chispas?|explot\w+|electrocut\w*|descargas? electricas?|cortocircuito)\b/],
@@ -58,11 +59,16 @@ function folded(text: string): string {
     return plain(text).toLowerCase().replace(/\s+/g, ' ');
 }
 
+// Read by code, for a ticket that no model has read
+export function languageOf(ticket: string): 'en' | 'es' {
+    return SPANISH.test(folded(ticket)) ? 'es' : 'en';
+}
+
 export function findDanger(ticket: string): Alarm | null {
     const text = folded(ticket);
     for (const [danger, words] of DANGER) {
         const found = words.exec(text);
-        if (found) return { danger, language: SPANISH.test(text) ? 'es' : 'en', word: found[0] };
+        if (found) return { danger, language: languageOf(ticket), word: found[0] };
     }
     return null;
 }

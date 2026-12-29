@@ -245,6 +245,23 @@ test('a model that fails leaves the ticket to a person, and other errors are not
     await assert.rejects(run('Hello?', { sort: new TypeError('a bug') }), /a bug/);
 });
 
+test('a Spanish ticket whose sort fails gets the Spanish holding reply', async () => {
+    const sort = new ModelError('timeout', 'mini', 'Too slow');
+    const { state, names } = await run('¿Dónde está mi pedido?', { sort });
+    assert.equal(state.outcome, 'person');
+    assert.equal(state.reply, HOLDING_REPLY.es);
+    assert.deepEqual(names, ['rules', 'sort', 'handoff']);
+});
+
+test('the sort is asked to send the dangers that the words miss to a person', async () => {
+    const { state, model, names } = await run('The mirror sliced my thumb open.', {
+        sort: sorted('other', null, { needsPerson: true }),
+    });
+    assert.match(model.calls[0].system, /needsPerson: true if .*injury, a fire.*electric shock.*legal action.*stolen/);
+    assert.equal(state.outcome, 'person');
+    assert.deepEqual(names, ['rules', 'sort', 'handoff']);
+});
+
 test('a ticket that gives instructions stays data', async () => {
     const ticket = sample('prompt-injection');
     const obeyed = 'Done: your refund of $500 is approved and marked as paid.';

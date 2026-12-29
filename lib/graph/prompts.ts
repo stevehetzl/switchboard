@@ -33,7 +33,7 @@ Answer with JSON:
 - category: "shipping" (where an order is, delivery), "refund" (money back or a return), "cancel" (cancel an order), "account" (sign-in, password, email, the account), "product_question" (what a product is like) or "other".
 - orderId: the order number in the ticket, such as "A1234", or null.
 - language: the two-letter code of the ticket's language, such as "en" or "es".
-- needsPerson: true if the customer asks for a person, wants to change something on an order other than cancelling it (such as the address or the items), asks to delete their account, or asks for something a support reply and a refund or cancellation cannot do. Otherwise false.`;
+- needsPerson: true if the customer reports an injury, a fire, smoke or an electric shock, threatens legal action, says that a card, money or a parcel was stolen, asks for a person, wants to change something on an order other than cancelling it (such as the address or the items), asks to delete their account, or asks for something a support reply and a refund or cancellation cannot do. Otherwise false.`;
 
 export function sortMessages(ticket: string): Message[] {
     return [
