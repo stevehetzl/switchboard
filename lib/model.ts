@@ -216,8 +216,10 @@ export function createModel(options: ModelOptions): ModelClient {
             const content = choice.message?.content;
             const cutOff = choice.finish_reason === 'length' ? ' (cut off at the token limit)' : '';
             if (!schema) {
-                if (typeof content === 'string' && content.trim()) return result(content);
-                throw failure('answer', `the answer is empty${cutOff}`);
+                const empty = typeof content !== 'string' || !content.trim();
+                // Part of a reply could leave out a condition, so it isn't an answer
+                if (!empty && !cutOff) return result(content);
+                throw failure('answer', `the answer is ${empty ? 'empty' : 'incomplete'}${cutOff}`);
             }
             const checked = fitAnswer(content, schema);
             if (checked.ok) return result(checked.value);

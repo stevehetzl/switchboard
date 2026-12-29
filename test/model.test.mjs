@@ -174,6 +174,17 @@ test('an empty text answer is an error', async () => {
     assert.equal((await failure(client('mini', fetch).complete(ask))).kind, 'answer');
 });
 
+test('a text answer cut off at the token limit is an error', async () => {
+    for (const side of ['cloud', 'mini']) {
+        const cut = { message: { content: 'You can return it, but only' }, finish_reason: 'length' };
+        const { fetch, requests } = fakeFetch(Response.json({ choices: [cut] }));
+        const error = await failure(client(side, fetch).complete(ask));
+        assert.equal(error.kind, 'answer');
+        assert.match(error.message, /incomplete \(cut off at the token limit\)/);
+        assert.equal(requests.length, 1);
+    }
+});
+
 test('a timeout is an error, and is not tried again', async () => {
     const { fetch, requests } = fakeFetch(hang);
     const error = await failure(client('cloud', fetch, { timeoutMs: 5 }).complete(ask));
