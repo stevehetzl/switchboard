@@ -85,14 +85,14 @@ const ADDRESS_MENTIONS = {
     ],
     es: [
         String.raw`\b(?:antigu[oa]|viej[oa]|nuev[oa]|otr[oa]) +${DIRECCION}`,
-        String.raw`\b${DIRECCION}(?: +de (?:envio|entrega))?(?: +(?:es|esta))? +(?:equivocad[oa]|incorrect[oa]|erronea|antigu[oa]|viej[oa]|anterior|nuev[oa]|mal)\b`,
-        String.raw`\b${DIRECCION}(?: +de (?:envio|entrega))?(?: +ha)? +cambi(?:o|ado)\b`,
+        String.raw`\b${DIRECCION}(?: +(?:de|del|en|para)${upTo(3)})?(?: +(?:es|esta))? +(?:equivocad[oa]|incorrect[oa]|erronea|antigu[oa]|viej[oa]|anterior|nuev[oa]|mal)\b`,
+        String.raw`\b${DIRECCION}(?: +(?:de|del|en|para)${upTo(3)})?(?: +ha)? +cambi(?:o|ado)\b`,
         String.raw`\b(?:equivo(?:c|qu)\w+ (?:de|en|con)(?: la| mi)?|mal(?: la| mi)) +${DIRECCION}`,
     ],
 };
 // Not "please don't cancel it"
 const CANCELS =
-    /(?<!(\bnot|\bnever|\bno|n't)( +(want|need|quiero|quieran))?( +to)? +)\b(cancel|cancell?ing|cancelar|cancelen?|anular|anulen?)\b/;
+    /(?<!(\bnot|\bnever|\bno|n't)( +(want|need|quiero|quieran))?( +to)? +)\b(cancel|cancell?ing|cancell?ation|call(ing)? off|((cancel|anul)(ar|en?|a|o))(me|nos)?(l[oa]s?)?|(cancel|anul)acion)\b/;
 // These are read only in a ticket that speaks of an order: "change the colour" may be about a lamp.
 // Some don't cross another "from" or "in": "remove the wax from the lamp from order A1031" is about the lamp.
 const ITEM_CHANGES = {
