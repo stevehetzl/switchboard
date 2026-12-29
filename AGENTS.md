@@ -45,7 +45,9 @@ Chosen while building, and not yet confirmed by the owner:
   purpose doesn't count. Given up before a decision, its tokens and cost show as not reported.
 - **Tokens and cost that aren't known** show as not reported, for the call and for its run, never as
   a smaller total. A request with no count back is taken to have used none only when it was refused with
-  a 4xx (not a 408) or never connected. On the mini the cost is $0 all the same.
+  a 4xx (not a 408) or never connected. On the mini the cost is $0 all the same. A run carried on after
+  a try that stopped records the step that was still to be saved as not reported, if that step calls a
+  model.
 - **After an approval** the draft, which says that the change waits for it, is not sent: code writes the
   reply, in English or Spanish. A reply that the approver rewrote is sent as written, with what was
   done under it.
