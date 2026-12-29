@@ -18,10 +18,12 @@ export const SORT_SCHEMA: JsonSchema = {
     additionalProperties: false,
 };
 
+// "ok" comes first, as a model writes the fields in this order: the answer for a reply that passes is
+// then a few tokens, with no room to talk itself into a fault or to run out before the verdict
 export const CHECK_SCHEMA: JsonSchema = {
     type: 'object',
-    properties: { problem: { type: ['string', 'null'] }, ok: { type: 'boolean' } },
-    required: ['problem', 'ok'],
+    properties: { ok: { type: 'boolean' }, problem: { type: ['string', 'null'] } },
+    required: ['ok', 'problem'],
     additionalProperties: false,
 };
 
@@ -59,7 +61,7 @@ Write a short, polite reply in ${name}, of at most ${MAX_WORDS} words. Answer wi
 Facts:
 ${facts.map((fact) => `- ${fact}`).join('\n')}`;
     const again = rejected
-        ? `\n\nYour last reply was rejected. The reason: ${JSON.stringify(rejected.problem)}\nThe rejected reply: ${JSON.stringify(rejected.reply)}\nWrite a new reply without that fault.`
+        ? `\n\nYour last reply was rejected. The reason: ${JSON.stringify(rejected.problem)}\nThe rejected reply: ${JSON.stringify(rejected.reply)}\nWrite a new reply without that fault. The reason may be mistaken: where it differs from the facts above, follow the facts.`
         : '';
     return [
         { role: 'system', content: system },
@@ -71,8 +73,11 @@ ${facts.map((fact) => `- ${fact}`).join('\n')}`;
 export function checkMessages(reply: string, facts: string[]): Message[] {
     const system = `You check a customer support reply against the facts it was written from.
 The reply fails if it states something that is not in the facts, contradicts them, promises something they don't promise, or says that something was done when it was not.
+It need not use every fact. It may say a fact in other words, or in another language than the facts: judge what it means.
+Code has already found these in the facts, where the reply writes them: dates with a month's name and a day or a year, or in figures such as 2030-01-31; sums of money in figures in dollars, euros or pounds, with the currency; percentages with %; and order numbers such as A1234. One of them is wrong only if the reply uses it for something else than the facts do. Any other number, such as a day without its month or a sum without its currency, was not looked up: it is wrong if it is not in the facts. A date means what the words before it say, such as "delivered on": "Today is" gives today's date and nothing else.
+Where a fact says that something waits for approval, the reply may say that it will be done once it is approved. It fails if it says that it is done, or that it will be done without approval.
 Greetings, thanks, apologies, questions to the customer and saying that we don't know are fine.
-Answer with JSON: problem (what is wrong, in one short sentence, or null) and ok (true if nothing is wrong).`;
+Answer with JSON: ok (true if nothing is wrong), then problem (null if ok is true, or else what is wrong, in one short sentence).`;
     const user = `Facts:\n${facts.map((fact) => `- ${fact}`).join('\n')}\n\nReply: ${JSON.stringify(reply)}`;
     return [
         { role: 'system', content: system },

@@ -108,6 +108,9 @@ see each step (the side is `cloud` unless you say `mini`; the settings are under
 npm run ticket -- "Where is order A1036?" --side mini
 ```
 
+A draft that the check rejects, or that the model check failed on, is printed under the check's step,
+and the facts it was written from are printed after the last step.
+
 ## Scoring a model
 
 `evals/tickets.json` holds 40 made-up tickets, 20 plain and 20 hard, each with what should come of it.
