@@ -256,6 +256,13 @@ test('a model that fails leaves the ticket to a person, and other errors are not
     await assert.rejects(run('Hello?', { sort: new TypeError('a bug') }), /a bug/);
 });
 
+test('a language that the sort does not give as a code is read by code', async () => {
+    const sort = sorted('other', null, { language: 'Spanish', needsPerson: true });
+    const { state } = await run('¿Puedo hablar con una persona?', { sort });
+    assert.equal(state.language, 'es');
+    assert.equal(state.reply, HOLDING_REPLY.es);
+});
+
 test('a Spanish ticket whose sort fails gets the Spanish holding reply', async () => {
     const sort = new ModelError('timeout', 'mini', 'Too slow');
     const { state, names } = await run('¿Dónde está mi pedido?', { sort });

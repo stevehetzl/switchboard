@@ -49,11 +49,13 @@ const OWN_DOING = new RegExp(
         "\\b(i|we|my (son|daughter|child|kid|dog|cat))('ve| have| has| had)?( +(accidentally|just|then|also|stupidly))* +$",
         // "I dropped it and it cracked", to the end of the sentence
         "\\b(i|we)('ve| have| had)?( +accidentally)? +(dropped|knocked)\\b[^.!?]*$",
-        // "lo he roto", "se me ha roto", "se me cayo y esta roto"
-        '\\b(he|hemos|se (me|nos) (ha|han))( +(lo|la|los|las))? +$',
+        // "se me cayo y esta roto"
         '\\b(se (me|nos) cayo|(lo|la) deje caer)\\b[^.!?]*$',
     ].join('|'),
 );
+// "lo he roto", "se me ha roto". Only before a Spanish word: "he broke it" is about someone else.
+const OWN_DOING_ES = /\b(he|hemos|se (me|nos) (ha|han)) +$/;
+const SPANISH_DAMAGE = /[oa]s?$/;
 const NO_MONEY = /\b(i'm|i am|we're|we are|went|going|flat)( +(so|a bit|completely|totally|really|pretty|now))* +$/;
 
 export function plain(text: string): string {
@@ -82,7 +84,9 @@ export function claimsDamage(ticket: string): boolean {
     const text = folded(ticket).replace(DENIED, '-');
     return [...text.matchAll(new RegExp(`\\b(${DAMAGE})\\b`, 'g'))].some(({ 0: word, index }) => {
         const before = text.slice(0, index);
-        return !OWN_DOING.test(before) && !(word === 'broke' && NO_MONEY.test(before));
+        if (OWN_DOING.test(before)) return false;
+        if (SPANISH_DAMAGE.test(word)) return !OWN_DOING_ES.test(before);
+        return !(word === 'broke' && NO_MONEY.test(before));
     });
 }
 

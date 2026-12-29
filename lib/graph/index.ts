@@ -111,7 +111,7 @@ function toSorted(ticket: string, answer: unknown): Sorted {
     return {
         category: CATEGORIES.find((c) => c === said.category) ?? 'other',
         orderId: orderIdIn(ticket, said.orderId),
-        language: /^[a-z]{2}$/.test(language) ? language : 'en',
+        language: /^[a-z]{2}$/.test(language) ? language : languageOf(ticket),
         needsPerson: said.needsPerson !== false,
     };
 }

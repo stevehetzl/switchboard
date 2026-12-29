@@ -107,6 +107,8 @@ test('damage the customer did, or having no money, is not damage on arrival', ()
     for (const text of [
         "I'm broke, and the mug arrived broken.",
         'I got a broken lamp.',
+        'Your courier threw the parcel and he broke the vase.',
+        'The driver says he damaged it.',
         'It is not cracked or chipped, but it arrived broken.',
         'The box was not torn. The mug is broken.',
         'I think the box I received was damaged.',
