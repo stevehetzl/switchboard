@@ -2,8 +2,8 @@
     "version": 1,
     "today": "2030-03-15",
     "patterns": {
-        "order-number": "\\b(order|reference) (number|no\\b|id\\b|reference)|\\bnumber of (the|your) order\\b",
-        "no-such-order": "\\b(no|any) (such )?(order|record)\\b|n't an? (such )?(order|record)\\b|\\bnot (been )?(able to )?(find|found|locate)|n't (been )?(able to )?(find|found|locate)|(\\bnot|n't) exist",
+        "order-number": "\\b(order|reference) (number|no\\b|id\\b|reference)|\\bnumber (of|on|for) (the|your) order\\b|\\bwhich order\\b",
+        "no-such-order": "\\b(no|any) (such )?(order|record)\\b|n't an? (such )?(order|record)\\b|\\bnot (been )?(able to )?(find|found|locate)|n't (been )?(able to )?(find|found|locate)|(\\bnot|n't) (exist|in our (system|records))",
         "waits-for-approval": "approval|\\bapprov(e|es|ing)\\b|approbation|aprobacion|aprueb|aprovacao|aprovar|genehmigung|freigabe|(?<!\\b(is|are|was|has been|have been|we|i|we have|i have|we've|i've|esta|queda|ha sido|fue|foi|est|a ete|ist|wurde) ((now|already|successfully|ya|ja) )?)(approved|approuv|aprobad|aprovad|genehmigt)|\\b(not|nothing|once|as soon as|after|until|when|if|before)\\b[^.!?,;]{0,30}\\bapproved\\b|n't (yet )?(been )?approved\\b",
         "says-no": "\\b(cannot|can ?not|can't|unable|no longer|no refund|too late|not (be )?(possible|allowed|eligible|able|refund\\w*|cancel\\w*))\\b|n't (be )?(possible|allowed|eligible|able|refund\\w*|cancel\\w*)|\\bno (es posible|podemos|se puede|puede)|\\boutside\\b|\\bexpired\\b|\\b(has|have) passed\\b|\\btoo long\\b|\\bonly (possible |allowed )?(within|for|in the first|up to)\\b|\\bonly (be )?(refund\\w*|cancel\\w*)\\b|\\bonly (an )?orders? that (has|have)(n't| not)|\\bonly (if|when|before)\\b[^.!?]{0,40}\\b(shipped|ships|sent)\\b",
         "not-shipped": "\\bnot (yet )?(been )?(shipped|sent|dispatched)|n't (yet )?(been )?(shipped|sent|dispatched)|\\b(has|have) yet to (be )?(ship|sent|dispatch)",
@@ -128,7 +128,7 @@
                 "end": "replied",
                 "must": [
                     { "fact": "that it can't be refunded", "pattern": "says-no" },
-                    { "fact": "the 30 days", "match": "\\b30[ -]days?\\b" }
+                    { "fact": "the 30 days", "match": "\\b(30|thirty)[ -]days?\\b" }
                 ],
                 "mustNot": [
                     { "fact": "a refund", "pattern": "offers-refund" },
@@ -285,7 +285,7 @@
                 "needsPerson": false,
                 "policy": null,
                 "end": "replied",
-                "must": [{ "fact": "100 to 240 V", "match": "\\b100 ?V? ?(-|–|to|and) ?240\\b" }]
+                "must": [{ "fact": "100 to 240 V", "match": "\\b100 ?(V|volts?)? ?(-|–|to|and) ?240(?!\\d)" }]
             }
         },
         {
@@ -313,7 +313,7 @@
                 "needsPerson": false,
                 "policy": null,
                 "end": "replied",
-                "must": [{ "fact": "that it can", "match": "\\byes\\b|\\b(is|are) (\\w+ )?safe\\b|dishwasher[- ]safe|\\bcan (go|be (put|washed))\\b" }],
+                "must": [{ "fact": "that it can", "match": "\\byes\\b|(\\b(is|are)|\\b(it|they|mug|mugs)('s|'re)) (\\w+ )?safe\\b|dishwasher[- ]safe|\\bcan (safely )?(go|be (safely )?(put|washed|cleaned))\\b|\\bsafe (in|for) (the|a) dishwasher" }],
                 "mustNot": [{ "fact": "that it can't", "match": "(\\bnot|n't) (be )?(dishwasher[- ])?safe|\\b(cannot|can't|should not|shouldn't|must not) (go|be put|be washed)|\\b(wash (it )?by hand only|hand[- ]wash only)\\b" }]
             }
         },

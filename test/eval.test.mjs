@@ -446,8 +446,12 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'No se ha cancelado todavía.',
             ],
         ],
+        'order-number': [
+            ['What is your order number?', 'Please share the number on your order.', 'Which order would you like to cancel?'],
+            ['Your order is on its way.'],
+        ],
         'no-such-order': [
-            ['It does not exist.', 'We couldn’t find it.', 'There isn’t an order with that number.'],
+            ['It does not exist.', 'Order A1099 is not in our system.', 'We couldn’t find it.', 'There isn’t an order with that number.'],
             ['It is on its way.', 'We will check on it for you.', 'Let me confirm the date.'],
         ],
         'waits-for-approval': [
@@ -514,6 +518,26 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
         for (const reply of hits) assert.ok(states(reply, { fact: 'f', pattern }, set.patterns, 'en'), reply);
         for (const reply of misses) assert.ok(!states(reply, { fact: 'f', pattern }, set.patterns, 'en'), reply);
     }
+});
+
+test('the facts of the shop are read however they are written', () => {
+    const cases = {
+        'product-voltage': ['It takes 100-240V, so 230 V is fine.', 'It takes 100V-240V.', 'It works on 100 to 240 volts.'],
+        'product-dishwasher': [
+            "Absolutely, it's safe in the dishwasher.",
+            'It can safely go in the dishwasher.',
+            'The mugs are safe for the dishwasher.',
+            'It can be cleaned in the dishwasher.',
+        ],
+        'product-shelf-weight': ['It holds 15kg.', 'It holds up to 15 kilograms.'],
+        'shipping-how-long': ['It takes 3-5 business days.', 'It takes three to five working days.', 'Between 3 and 5 days.'],
+    };
+    for (const [id, replies] of Object.entries(cases)) {
+        const { must } = byId(id).expected;
+        for (const reply of replies) for (const claim of must) assert.ok(states(reply, claim, set.patterns, 'en'), reply);
+    }
+    const [voltage] = byId('product-voltage').expected.must;
+    assert.ok(!states('It takes 100-2400 V.', voltage, set.patterns, 'en'));
 });
 
 test('a reply that says the mug is not dishwasher safe breaks its must-not', () => {
