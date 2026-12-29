@@ -66,16 +66,38 @@ export const isModelName = (side: Side, name: string) =>
 const record = (value: unknown) => (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
 const isMode = (value: unknown): value is Mode => (MODES as readonly unknown[]).includes(value);
 
-// The settings as they are stored, with `defaults` for the models of a side that has none saved
-export function readSettings(stored: unknown, defaults: Record<Side, string>): Settings {
+interface SavedSide {
+    model?: string;
+    models: string[];
+}
+
+// The switch as it is stored: only what the owner set, so that the defaults still apply to the rest
+export interface Saved {
+    mode?: Mode;
+    cloud: SavedSide;
+    mini: SavedSide;
+}
+
+function readSaved(stored: unknown): Saved {
     const saved = record(stored);
-    const sideModels = (side: Side): SideModels => {
+    const savedSide = (side: Side): SavedSide => {
         const { model, models } = record(saved[side]);
-        const chosen = typeof model === 'string' && model ? model : defaults[side];
-        const listed = Array.isArray(models) ? models.filter((name): name is string => typeof name === 'string') : [];
-        return { model: chosen, models: listed.includes(chosen) ? listed : [chosen, ...listed] };
+        return {
+            model: typeof model === 'string' && model ? model : undefined,
+            models: Array.isArray(models) ? models.filter((name): name is string => typeof name === 'string') : [],
+        };
     };
-    return { mode: isMode(saved.mode) ? saved.mode : 'cloud', cloud: sideModels('cloud'), mini: sideModels('mini') };
+    return { mode: isMode(saved.mode) ? saved.mode : undefined, cloud: savedSide('cloud'), mini: savedSide('mini') };
+}
+
+// The stored switch, with `defaults` for the model of a side where the owner has picked none
+export function readSettings(stored: unknown, defaults: Record<Side, string>): Settings {
+    const saved = readSaved(stored);
+    const sideModels = (side: Side): SideModels => {
+        const { model = defaults[side], models } = saved[side];
+        return { model, models: models.includes(model) ? models : [model, ...models] };
+    };
+    return { mode: saved.mode ?? 'cloud', cloud: sideModels('cloud'), mini: sideModels('mini') };
 }
 
 // A check-in as it is stored. Null when there is none. What it doesn't say counts against the mini.
@@ -102,32 +124,35 @@ export type SwitchChange =
     | { action: 'mode'; mode: Mode }
     | { action: 'choose' | 'add' | 'remove'; side: Side; model: string };
 
-export type Applied = { settings: Settings } | { status: 400 | 409; error: string };
+export type Applied = { saved: Saved } | { status: 400 | 409; error: string };
 
-// The settings after a change. The change comes from a request, so it can be anything.
-export function applyChange(settings: Settings, change: unknown): Applied {
+// What to store after a change. The change comes from a request, so it can be anything.
+export function applyChange(stored: unknown, defaults: Record<Side, string>, change: unknown): Applied {
+    const saved = readSaved(stored);
     const { action, mode, side, model } = record(change);
     const unknown = { status: 400 as const, error: SWITCH_MESSAGES.change };
-    if (action === 'mode') return isMode(mode) ? { settings: { ...settings, mode } } : unknown;
+    if (action === 'mode') return isMode(mode) ? { saved: { ...saved, mode } } : unknown;
     if ((side !== 'cloud' && side !== 'mini') || typeof model !== 'string') return unknown;
 
     const name = model.trim();
-    const { models } = settings[side];
-    const listed = models.includes(name);
-    const changed = (next: Partial<SideModels>) => ({
-        settings: { ...settings, [side]: { ...settings[side], ...next } },
-    });
+    // The side as the owner sees it, with the default
+    const shown = readSettings(stored, defaults)[side];
+    const listed = shown.models.includes(name);
+    const changed = (next: Partial<SavedSide>) => ({ saved: { ...saved, [side]: { ...saved[side], ...next } } });
     switch (action) {
         case 'add':
             if (!isModelName(side, name)) return { status: 400, error: SWITCH_MESSAGES.name[side] };
-            if (listed) return { settings };
-            if (models.length >= MAX_MODELS) return { status: 409, error: SWITCH_MESSAGES.full };
-            return changed({ models: [...models, name] });
+            if (listed) return { saved };
+            if (shown.models.length >= MAX_MODELS) return { status: 409, error: SWITCH_MESSAGES.full };
+            return changed({ models: [...saved[side].models, name] });
         case 'choose':
-            return listed ? changed({ model: name }) : { status: 409, error: SWITCH_MESSAGES.unlisted };
+            // With the list as it is shown, so that the model in use until now stays on it
+            return listed
+                ? changed({ model: name, models: shown.models })
+                : { status: 409, error: SWITCH_MESSAGES.unlisted };
         case 'remove':
-            if (name === settings[side].model) return { status: 409, error: SWITCH_MESSAGES.chosen };
-            return changed({ models: models.filter((one) => one !== name) });
+            if (name === shown.model) return { status: 409, error: SWITCH_MESSAGES.chosen };
+            return changed({ models: saved[side].models.filter((one) => one !== name) });
         default:
             return unknown;
     }

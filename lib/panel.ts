@@ -1,7 +1,7 @@
 // What the web side does with the switch: show it to anyone, and change it for the owner.
 import type { Side } from './model.ts';
 import type { SideCount } from './store.ts';
-import { applyChange, chooseSide, miniState, readSettings, SIDES, SWITCH_MESSAGES } from './switch.ts';
+import { applyChange, chooseSide, miniState, SIDES, SWITCH_MESSAGES } from './switch.ts';
 import type { MiniState, Mode, SideModels } from './switch.ts';
 import { currentSwitch, isOwner } from './tickets.ts';
 import type { Tickets } from './tickets.ts';
@@ -46,8 +46,8 @@ export async function changeSwitch(
     if (!isOwner(tickets, session)) return { status: 403, error: SWITCH_MESSAGES.owner };
     let answer: Switched = { status: 200 };
     await tickets.store.updateSwitch((stored) => {
-        const applied = applyChange(readSettings(stored, tickets.models), change);
-        if ('settings' in applied) return applied.settings;
+        const applied = applyChange(stored, tickets.models, change);
+        if ('saved' in applied) return applied.saved;
         answer = applied;
         return undefined;
     });

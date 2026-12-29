@@ -34,6 +34,13 @@ Decided by the owner:
   characters and OpenRouter's credit limit still hold.
 - **Scorecards** go to agent-console (https://github.com/stevehetzl/agent-console), not to a page here.
 
+Chosen while building, and not yet confirmed by the owner:
+
+- **The mini is online** when it checked in during the last 2 minutes.
+- **The switch's panel is public**, with each side's tickets and spend for the day. Only the controls are
+  the owner's.
+- **A day on the panel** starts at midnight UTC.
+
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.
 

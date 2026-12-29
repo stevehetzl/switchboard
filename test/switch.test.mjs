@@ -109,10 +109,14 @@ test('a model name is checked for shape, and is never an address', () => {
 });
 
 test('the owner adds, chooses and removes models', () => {
-    let settings = readSettings(null, MODELS);
+    let stored = null;
+    let settings = readSettings(stored, MODELS);
     const apply = (change) => {
-        const applied = applyChange(settings, change);
-        if (applied.settings) settings = applied.settings;
+        const applied = applyChange(stored, MODELS, change);
+        if (applied.saved) {
+            stored = applied.saved;
+            settings = readSettings(stored, MODELS);
+        }
         return applied;
     };
     apply({ action: 'add', side: 'mini', model: '  llama3:8b ' });
@@ -124,7 +128,7 @@ test('the owner adds, chooses and removes models', () => {
     apply({ action: 'remove', side: 'mini', model: MODELS.mini });
     assert.deepEqual(settings.mini, { model: 'llama3:8b', models: ['llama3:8b'] });
     // The default stays away once it was removed
-    assert.deepEqual(readSettings(settings, MODELS).mini.models, ['llama3:8b']);
+    assert.deepEqual(readSettings(stored, MODELS).mini.models, ['llama3:8b']);
     assert.equal(apply({ action: 'choose', side: 'mini', model: MODELS.mini }).error, SWITCH_MESSAGES.unlisted);
     assert.equal(apply({ action: 'add', side: 'cloud', model: 'no-maker' }).error, SWITCH_MESSAGES.name.cloud);
 
@@ -143,8 +147,32 @@ test('the owner adds, chooses and removes models', () => {
         { action: 'add', side: 'cloud' },
         { action: 'drop', side: 'cloud', model: 'maker/model' },
     ]) {
-        assert.deepEqual(applyChange(settings, change), { status: 400, error: SWITCH_MESSAGES.change });
+        assert.deepEqual(applyChange(stored, MODELS, change), { status: 400, error: SWITCH_MESSAGES.change });
     }
+});
+
+test('the defaults apply until the owner picks a model', () => {
+    const later = { cloud: 'maker/later-model', mini: 'later-model:9b' };
+    const after = (...changes) => changes.reduce((stored, change) => applyChange(stored, MODELS, change).saved, null);
+
+    const moved = after({ action: 'mode', mode: 'auto' });
+    assert.deepEqual(readSettings(moved, later), { ...readSettings(null, later), mode: 'auto' });
+
+    // Adding and removing pick nothing, and don't keep the old default on the list
+    const added = after(
+        { action: 'add', side: 'cloud', model: 'maker/added' },
+        { action: 'add', side: 'cloud', model: 'maker/dropped' },
+        { action: 'remove', side: 'cloud', model: 'maker/dropped' },
+    );
+    assert.deepEqual(readSettings(added, later).cloud, { model: later.cloud, models: [later.cloud, 'maker/added'] });
+
+    // What was picked stays, and the other side still follows its default
+    const picked = after(
+        { action: 'add', side: 'cloud', model: 'maker/added' },
+        { action: 'choose', side: 'cloud', model: 'maker/added' },
+    );
+    assert.deepEqual(readSettings(picked, later).cloud, { model: 'maker/added', models: [MODELS.cloud, 'maker/added'] });
+    assert.equal(readSettings(picked, later).mini.model, later.mini);
 });
 
 function setup() {
