@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemorySaver } from '@langchain/langgraph';
 import { CHECK_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
+import { createModel, sideSettings } from '../lib/model.ts';
 import { carryOut } from '../lib/run.ts';
 import { createFileShop } from '../lib/shop.ts';
 import { createStore, LeaseLost } from '../lib/store.ts';
@@ -172,4 +173,36 @@ test('the lease is renewed while the run goes on, and no longer after it', async
     assert.ok(during >= 2, `${during} renewals`);
     await wait(60);
     assert.equal(renewals(), during);
+});
+
+test('a run whose model call failed counts what its answers used, or says it is not known', async () => {
+    const answered = (content, finish = 'stop') => () =>
+        Response.json({
+            choices: [{ message: { content }, finish_reason: finish }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.001 },
+        });
+    const sort = answered(JSON.stringify(answers.sort));
+    const cutOff = answered('A refund of', 'length');
+    const unfit = answered('not JSON');
+    const gone = () => {
+        throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+    };
+    const cases = [
+        ['sort', [unfit, unfit], [20, 10, 0.002]],
+        ['draft', [sort, cutOff], [20, 10, 0.002]],
+        ['check', [sort, answered(REPLY), unfit, unfit], [40, 20, 0.004]],
+        ['draft', [sort, gone, gone], [null, null, null]],
+    ];
+    for (const [failedAt, responses, totals] of cases) {
+        const { store, run, claim, go } = await setup();
+        const fetch = async () => responses.shift()();
+        const settings = sideSettings('cloud', { OPENROUTER_API_KEY: 'made-up' });
+        await go(await claim(), createModel({ ...settings, fetch, retryDelayMs: 0 }));
+        const done = await store.findRun(run.id);
+        assert.equal(done.outcome, 'person');
+        assert.deepEqual([done.tokensIn, done.tokensOut, done.costUsd], totals, failedAt);
+        const step = done.steps.at(-2);
+        assert.equal(step.name, failedAt);
+        assert.equal(step.call.model, settings.model);
+    }
 });

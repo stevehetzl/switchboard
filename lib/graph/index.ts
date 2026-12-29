@@ -7,7 +7,7 @@ import { Annotation, END, interrupt, START, StateGraph } from '@langchain/langgr
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import type { Action, Changes } from '../changes.ts';
 import { ModelError } from '../model.ts';
-import type { ModelClient, ModelResult, Side } from '../model.ts';
+import type { ModelClient, Side } from '../model.ts';
 import { decide, dollars } from '../policy.ts';
 import type { Ask, Decision } from '../policy.ts';
 import type { Clock, Order, Shop } from '../shop.ts';
@@ -44,7 +44,7 @@ export interface Step {
     // When the step started, and how long it took
     at: string;
     ms: number;
-    // The step's model call, if it made one that answered
+    // The step's model call, if it made one. One that failed says what it used all the same.
     call: Call | null;
 }
 
@@ -110,7 +110,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 200)
 const actionFor = (category: Category): Ask['kind'] | null =>
     category === 'refund' || category === 'cancel' ? category : null;
 
-const callOf = ({ side, model, tokensIn, tokensOut, costUsd }: ModelResult<unknown>): Call => ({
+const callOf = ({ side, model, tokensIn, tokensOut, costUsd }: Call): Call => ({
     side,
     model,
     tokensIn,
@@ -143,7 +143,8 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes }
         if (!(error instanceof ModelError)) throw error;
         const status = error.status ? ` ${error.status}` : '';
         const personReason = `The ${error.side} model call failed (${error.kind}${status}).`;
-        return { personReason, steps: step(personReason) };
+        const call = error.spent ? callOf({ side: error.side, ...error.spent }) : null;
+        return { personReason, steps: step(personReason, call) };
     }
 
     function rules({ ticket }: TicketState) {

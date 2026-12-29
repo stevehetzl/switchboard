@@ -236,6 +236,78 @@ test('another 4xx is not tried again', async () => {
     assert.equal(requests.length, 1);
 });
 
+const spent = (error) => [error.spent.tokensIn, error.spent.tokensOut, error.spent.costUsd];
+const failing = (code) => () => {
+    throw new TypeError('fetch failed', { cause: Object.assign(new Error('no'), { code }) });
+};
+const misfit = () => json({ kind: 'refund', orderId: null });
+
+test('a failed call keeps the tokens and cost of the answers it got', async () => {
+    const two = fakeFetch(misfit(), misfit());
+    const unfit = await failure(client('cloud', two.fetch).complete({ ...ask, schema }));
+    assert.deepEqual(unfit.spent, { model: 'qwen/qwen3.5-9b', tokensIn: 20, tokensOut: 10, costUsd: 0.004 });
+
+    const usage = { prompt_tokens: 10, completion_tokens: 100 };
+    const cut = { message: { content: 'You can return it, but only' }, finish_reason: 'length' };
+    for (const [side, cost, costUsd] of [['cloud', 0.002, 0.002], ['mini', undefined, 0]]) {
+        const { fetch } = fakeFetch(Response.json({ choices: [cut], usage: { ...usage, cost } }));
+        const error = await failure(client(side, fetch).complete(ask));
+        assert.deepEqual(spent(error), [10, 100, costUsd]);
+    }
+
+    // A refused second try adds nothing to the first answer
+    const refusal = fakeFetch(misfit(), httpError(402));
+    const refused = await failure(client('cloud', refusal.fetch).complete({ ...ask, schema }));
+    assert.deepEqual(spent(refused), [10, 5, 0.002]);
+
+    // Usage that comes with an error is counted too
+    const used = { prompt_tokens: 7, completion_tokens: 3, cost: 0.001 };
+    const inside = Response.json({ error: { code: 400, message: 'no' }, usage: used });
+    const errored = await failure(client('cloud', fakeFetch(inside).fetch).complete(ask));
+    assert.deepEqual(spent(errored), [7, 3, 0.001]);
+});
+
+test('a request that may have used some, with no count back, leaves the numbers unknown', async () => {
+    const lost = {
+        'a timeout': () => [hang],
+        'a dropped connection': () => [failing('ECONNRESET'), failing('ECONNRESET')],
+        'a 5xx': () => [httpError(503), httpError(503)],
+        'a 408': () => [httpError(408)],
+        'an unreadable response': () => [new Response('<html>')],
+    };
+    for (const [what, steps] of Object.entries(lost)) {
+        for (const [side, costUsd] of [['cloud', null], ['mini', 0]]) {
+            const { fetch } = fakeFetch(...steps());
+            const error = await failure(client(side, fetch, { timeoutMs: 5 }).complete(ask));
+            assert.deepEqual(spent(error), [null, null, costUsd], `${what}, ${side}`);
+        }
+    }
+
+    // Also after an answer that was counted
+    const { fetch } = fakeFetch(misfit(), hang);
+    const error = await failure(client('cloud', fetch, { timeoutMs: 5 }).complete({ ...ask, schema }));
+    assert.deepEqual(spent(error), [null, null, null]);
+
+    // And for a call whose second try answers
+    const retried = fakeFetch(httpError(503), reply('Yes.'));
+    const result = await client('cloud', retried.fetch).complete(ask);
+    assert.deepEqual([result.tokensIn, result.tokensOut, result.costUsd], [null, null, null]);
+});
+
+test('a request that was refused or never connected used nothing', async () => {
+    for (const steps of [[httpError(401)], [httpError(429), httpError(429)]]) {
+        const { fetch } = fakeFetch(...steps);
+        assert.deepEqual(spent(await failure(client('cloud', fetch).complete(ask))), [0, 0, 0]);
+    }
+    for (const code of ['ECONNREFUSED', 'ENOTFOUND', 'UND_ERR_CONNECT_TIMEOUT']) {
+        const { fetch } = fakeFetch(failing(code), failing(code));
+        assert.deepEqual(spent(await failure(client('cloud', fetch).complete(ask))), [0, 0, 0]);
+    }
+    const { fetch } = fakeFetch(httpError(429), reply('Yes.'));
+    const result = await client('cloud', fetch).complete(ask);
+    assert.deepEqual([result.tokensIn, result.tokensOut, result.costUsd], [10, 5, 0.002]);
+});
+
 test('no key comes through from a failed fetch', async () => {
     const leaky = () => {
         throw new TypeError(`Bearer ${key} is an invalid header value`, {
