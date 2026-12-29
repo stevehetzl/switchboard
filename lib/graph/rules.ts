@@ -76,7 +76,7 @@ const ADDRESS_CHANGES = {
     ],
 };
 // These only say that an address is wrong or new. That asks for a change, unless the ticket asks to
-// cancel: "cancel order A1049, I put the wrong address".
+// cancel or for its money back: "cancel order A1049, I put the wrong address".
 const ADDRESS_MENTIONS = {
     en: [
         String.raw`\b(?:wrong|incorrect|old|previous|new|different|another|other) +(?:(?:delivery|shipping|postal|home|street|work) +)?${ADDRESS}`,
@@ -90,16 +90,17 @@ const ADDRESS_MENTIONS = {
         String.raw`\b(?:equivo(?:c|qu)\w+ (?:de|en|con)(?: la| mi)?|mal(?: la| mi)) +${DIRECCION}`,
     ],
 };
-// Not "please don't cancel it"
-const CANCELS =
-    /(?<!(\bnot|\bnever|\bno|n't)( +(want|need|quiero|quieran))?( +to)? +)\b(cancel|cancell?ing|cancell?ation|call(ing)? off|((cancel|anul)(ar|en?|a|o))(me|nos)?(l[oa]s?)?|(cancel|anul)acion)\b/;
+// Not "please don't cancel it" or "I don't want a refund"
+const CANCELS_OR_REFUNDS =
+    /(?<!(\bnot|\bnever|\bno|n't)( +(want|need|quiero|quieran))?( +(to|a|un|una|my))? +)\b(refund(s|ed|ing)?|money back|reembols\w+|devolucion|devolver(me)?|mi dinero|cancel|cancell?ing|cancell?ation|call(ing)? off|((cancel|anul)(ar|en?|a|o))(me|nos)?(l[oa]s?)?|(cancel|anul)acion)\b/;
 // These are read only in a ticket that speaks of an order: "change the colour" may be about a lamp.
 // Some don't cross another "from" or "in": "remove the wax from the lamp from order A1031" is about the lamp.
 const ITEM_CHANGES = {
     en: [
         String.raw`\b(?:add|remove)${some(6, '|from')} +(?:to|from) +${ORDER}`,
         String.raw`\btake${some(6)} +(?:off|out of) +${ORDER}`,
-        String.raw`\badd +(?:another|one more|a second|an extra|\d+ more)\b`,
+        // Not "let me add one more thing"
+        String.raw`\badd +(?:another|one more|a second|an extra|\d+ more)\b(?! +(?:(?:quick|small|last|important) +)?(?:things?|details?|notes?|points?|comments?|questions?|photos?|pictures?|messages?|reasons?)\b)`,
         String.raw`\b(?:${VERB}|swap|replace|${SWITCH})${some(6, '|from|in|on')} +(?:on|in) +${ORDER}`,
         // "Update me on my order" asks for news, and so does "update the order status"
         String.raw`\b(?:${VERB}|updat(?:e|ing)) +(?:(?:my|the|this|our) +order\b(?! +(?:status|page|history|tracking))|order +#?a[- ]?\d{4}\b)`,
@@ -141,7 +142,7 @@ export function findOrderChange(ticket: string): ChangeRequest | null {
     // A sentence is taken as a question only while no order number is written
     const sentences = text.split(/[.!?]+(?: |$)/).filter((sentence) => named || !isQuestion(sentence));
     const kinds: [Change, typeof ADDRESS_CHANGES][] = [['address', ADDRESS_CHANGES]];
-    if (!CANCELS.test(text)) kinds.push(['address', ADDRESS_MENTIONS]);
+    if (!CANCELS_OR_REFUNDS.test(text)) kinds.push(['address', ADDRESS_MENTIONS]);
     if (named || SPEAKS_OF_ORDER.test(text)) kinds.push(['items', ITEM_CHANGES]);
     for (const [change, patterns] of kinds) {
         for (const language of ['en', 'es'] as const) {
