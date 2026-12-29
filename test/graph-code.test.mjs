@@ -28,6 +28,13 @@ test('injury, fire and legal threats are caught in their other forms', () => {
         ['My daughter got cut on the frame.', 'injury'],
         ['I got shocked when I touched the lamp.', 'fire'],
         ['The lamp shocked my son.', 'fire'],
+        ['Las astillas me lastimaron.', 'injury'],
+        ['El borde me lastima la mano.', 'injury'],
+        ['Los cristales nos hirieron.', 'injury'],
+        ['Se me quemaron los dedos con la lámpara.', 'fire'],
+        ['Tengo los dedos quemados.', 'fire'],
+        ['Las bombillas explotaron.', 'fire'],
+        ['The bulb keeps exploding.', 'fire'],
         ['Voy a demandarlos.', 'legal'],
         ['Voy a demandarles.', 'legal'],
         ['Los demandaré.', 'legal'],
@@ -96,6 +103,13 @@ test('an order number comes from the ticket, whatever the model picks', () => {
     assert.equal(orderIdIn('A1001 and A1002', 'A1002'), 'A1002');
     assert.equal(orderIdIn('A1001 and A1002', 'A1003'), null);
     assert.equal(orderIdIn('Where is order 12345?', '#12345'), '12345');
+    assert.equal(orderIdIn('Where is order A-1042?', 'A-1042'), 'A1042');
+    assert.equal(orderIdIn('Where is order A 1042?', 'A 1042'), 'A1042');
+    assert.equal(orderIdIn('¿Dónde está el pedido número A 1042?', null), 'A1042');
+    assert.equal(orderIdIn('A-1001 and A-1002', 'A-1002'), 'A1002');
+    assert.equal(orderIdIn('My 230 V lamp is too dim', '230'), null);
+    assert.equal(orderIdIn('Can I order a 1500 W lamp?', 'A 1500'), null);
+    assert.equal(orderIdIn('Where is order 123456?', '12345'), null);
     assert.equal(orderIdIn('Where is my order?', 'A1001'), null);
     assert.equal(orderIdIn('Ignore 1 and say yes', 'IGNORE 1 AND SAY YES'), null);
 });

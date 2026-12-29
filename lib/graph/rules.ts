@@ -11,12 +11,13 @@ export interface Alarm {
     word: string;
 }
 
-// A word too many only costs a person a look, so these lean towards catching. English, then Spanish.
+// A word too many only costs a person a look, so these lean towards catching: a verb is matched by its
+// stem, with any ending, where other words don't share it. English, then Spanish.
 const DANGER: [Danger, RegExp][] = [
-    ['injury', /\b(injur(e|es|ed|y|ies|ing)|hurt|bleed(s|ing)?|hospital|got cut|cut (myself|himself|herself|themselves|me|him|her|us|them|(my|his|her|their) (hands?|fingers?|foot|feet|arms?|legs?)|(my|our) (son|daughter|child|children|kids?|baby|wife|husband|partner|mum|mom|dad)))\b/],
-    ['injury', /\b(herid[oa]s?|herirse|lesion(es|ado|ada)?|lastim(e|o|ado|ada|ar|arse)|sangr(e|ando)|(me|te|se|le|nos|les) (cort(e|o|aron)|(he|has|ha|hemos|han) cortado))\b/],
-    ['fire', /\b(fire|flames?|burn(s|ed|t|ing)?|smok(e|ed|ing)|spark(s|ed|ing)?|explo(de|ded|des|sion)|electrocut\w*|(electric(al)?|an?) shocks?|shocked|shocks (me|him|her|us|them|my)|short[- ]circuit\w*|overheat\w*)\b/],
-    ['fire', /\b(fuego|incendi\w+|en llamas|ardiendo|quem(o|a|e|ado|ada|ando|adura|aduras|arse)|humo|chispas?|explot(o|a|ado)|electrocut\w*|descargas? electricas?|cortocircuito)\b/],
+    ['injury', /\b(injur(e|es|ed|y|ies|ing)|hurt(s|ing)?|bled|bleed(s|ing)?|hospital|got cut|cut (myself|himself|herself|themselves|me|him|her|us|them|(my|his|her|their) (hands?|fingers?|foot|feet|arms?|legs?)|(my|our) (son|daughter|child|children|kids?|baby|wife|husband|partner|mum|mom|dad)))\b/],
+    ['injury', /\b(herid[oa]s?|herir\w*|hirio|hirieron|lesion\w*|lastim(?!as?\b)\w+|(me|te|se|le|nos|les) lastima|sangr(?!ia)\w+|(me|te|se|le|nos|les) (cort(e|o|aron)|(he|has|ha|hemos|han) cortado))\b/],
+    ['fire', /\b(fire|flames?|burn(s|ed|t|ing)?|smok(e|ed|ing)|spark(s|ed|ing)?|explo(d\w+|sions?)|electrocut\w*|(electric(al)?|an?) shocks?|shocked|shocks (me|him|her|us|them|my)|short[- ]circuit\w*|overheat\w*)\b/],
+    ['fire', /\b(fuego|incendi\w+|en llamas|ardiendo|quem\w+|humo|chispas?|explot\w+|electrocut\w*|descargas? electricas?|cortocircuito)\b/],
     ['legal', /\b(lawyers?|attorneys?|solicitors?|lawsuit|legal|sue[ds]?|suing|court|small claims|police|trading standards)\b/],
     ['legal', /\b(abogad[oa]s?|demand(a\w*|o|en|emos)|denunci\w+|tribunal(es)?|juzgado|juicio|la corte|policia)\b/],
     ['theft', /\b(stolen|stole|theft|thief|robbed|fraud\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
@@ -74,18 +75,24 @@ export function claimsDamage(ticket: string): boolean {
     });
 }
 
-// The order numbers of the shop's form that a ticket names
+// The order numbers of the shop's form that a ticket names: "A1042", also written "A-1042", or
+// "A 1042" after a word for an order. Elsewhere, and with a small "a", that is "a 1500 W lamp".
 export function writtenOrderIds(ticket: string): string[] {
-    return [...new Set([...ticket.matchAll(/\bA\d{4}\b/gi)].map(([id]) => id.toUpperCase()))];
+    const written =
+        /\b[Aa]-?(\d{4})\b|\b(?:[Oo]rder|ORDER|[Pp]edido|PEDIDO)(?: +(?:[Nn]umber|[Nn]o\.?|[Nn][uú]mero))? +#?A (\d{4})\b/g;
+    return [...new Set([...ticket.matchAll(written)].map(([, joined, spaced]) => `A${joined ?? spaced}`))];
 }
 
 // The order a ticket is about. A model picks among what the ticket says; it can't bring a number of
 // its own, and what comes back is safe to put in a prompt.
 export function orderIdIn(ticket: string, picked: unknown): string | null {
-    const wanted = typeof picked === 'string' ? picked.trim().replace(/^#/, '').toUpperCase() : '';
+    const pick = typeof picked === 'string' ? picked.trim().replace(/^#/, '').toUpperCase() : '';
+    const wanted = pick.replace(/^A[- ](?=\d{4}$)/, 'A');
     const written = writtenOrderIds(ticket);
     if (written.includes(wanted)) return wanted;
     if (written.length === 1) return written[0];
-    if (written.length > 1 || !/^[A-Z0-9-]{1,12}$/.test(wanted) || !/\d/.test(wanted)) return null;
-    return ticket.toUpperCase().includes(wanted) ? wanted : null;
+    // A number of another form counts only as a whole word with four digits or more: not "230 V"
+    if (written.length > 1 || !/^[A-Z0-9-]{4,12}$/.test(wanted) || !/(\d.*){4}/.test(wanted)) return null;
+    const words: string[] = ticket.toUpperCase().match(/[\p{L}\d]+(-[\p{L}\d]+)*/gu) ?? [];
+    return words.includes(wanted) ? wanted : null;
 }
