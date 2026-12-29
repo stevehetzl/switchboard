@@ -26,6 +26,9 @@ Decided by the owner:
   the side and model it started with.
 - **Money or a change to an order pauses for approval.** Visitors approve or decline on their own tickets;
   the owner can act on any. There are no accounts for visitors.
+- **A visitor** is a random id in a signed cookie, and sees only the tickets sent with it. The limits
+  are 1,000 characters a ticket, 10 tickets an hour from one address (kept only as a keyed hash) and
+  100 in any 24 hours for the site.
 - **Scorecards** go to agent-console (https://github.com/stevehetzl/agent-console), not to a page here.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving

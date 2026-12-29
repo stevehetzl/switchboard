@@ -1,15 +1,257 @@
 :root {
-    color-scheme: light dark;
+    color-scheme: dark;
+    --bg: #0b0c0e;
+    --panel: #14161a;
+    --line: #2c3038;
+    --text: #e6e8eb;
+    --muted: #9aa1ac;
+    --accent: #6ea8fe;
+    --done: #4fc08d;
+    --warning: #f0b35b;
+}
+
+* {
+    box-sizing: border-box;
 }
 
 body {
     margin: 0;
+    background: var(--bg);
+    color: var(--text);
     font-family: system-ui, sans-serif;
+    font-size: 0.95rem;
     line-height: 1.5;
 }
 
 main {
     max-width: 40rem;
     margin: 0 auto;
-    padding: 4rem 1.5rem;
+    padding: 2rem 1rem 4rem;
+    overflow-wrap: anywhere;
+}
+
+h1 {
+    font-size: 1.4rem;
+    margin: 0 0 0.25rem;
+}
+
+h2 {
+    font-size: 1.05rem;
+    margin: 2rem 0 0.5rem;
+}
+
+a {
+    color: var(--accent);
+}
+
+.muted,
+.meta,
+.count,
+.state,
+dt {
+    color: var(--muted);
+}
+
+.meta,
+.count,
+.state {
+    font-size: 0.8rem;
+}
+
+.warning {
+    color: var(--warning);
+}
+
+p:empty {
+    margin: 0;
+}
+
+.notice,
+.plain {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+    padding: 0.6rem 0.8rem;
+}
+
+.plain {
+    white-space: pre-wrap;
+}
+
+label {
+    display: block;
+    font-weight: 600;
+    margin: 1.5rem 0 0.35rem;
+}
+
+textarea {
+    width: 100%;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid #656d7a;
+    border-radius: 6px;
+    padding: 0.6rem 0.8rem;
+    /* At least 16px, so that a phone doesn't zoom in on the box */
+    font: inherit;
+    font-size: 1rem;
+    resize: vertical;
+}
+
+.count {
+    margin: 0.25rem 0;
+}
+
+button {
+    min-height: 2.5rem;
+    padding: 0.4rem 0.9rem;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid #656d7a;
+    border-radius: 6px;
+    font: inherit;
+    cursor: pointer;
+}
+
+button.send {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+    font-weight: 600;
+}
+
+button:disabled,
+button[aria-disabled='true'] {
+    opacity: 0.55;
+    cursor: default;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1.5rem 0 0;
+    padding: 0;
+    border: 0;
+}
+
+legend {
+    color: var(--muted);
+    padding: 0;
+    margin-bottom: 0.5rem;
+}
+
+/* The graph's path: a dot for each step, joined by a line. The handoff is a branch off to the side. */
+.path {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.path li {
+    position: relative;
+    padding: 0 0 1rem 1.75rem;
+}
+
+.path li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.3rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    background: var(--bg);
+}
+
+.path li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: calc(0.4rem - 1px);
+    top: 1.25rem;
+    bottom: -0.15rem;
+    width: 2px;
+    background: var(--line);
+}
+
+.path li.done::before {
+    border-color: var(--done);
+    background: var(--done);
+}
+
+.path li.done::after {
+    background: var(--done);
+}
+
+.path li.active::before {
+    border-color: var(--accent);
+    animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.path li.waiting h3,
+.path li.skipped h3 {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.path li.branch {
+    margin-left: 1.5rem;
+    border-top: 1px dashed var(--line);
+    padding-top: 0.75rem;
+}
+
+.path li.branch::before {
+    top: 1.05rem;
+}
+
+.path h3 {
+    font-size: 0.95rem;
+    margin: 0;
+}
+
+.path p {
+    margin: 0.15rem 0 0;
+}
+
+.state {
+    font-weight: 400;
+    margin-left: 0.4rem;
+}
+
+@keyframes pulse {
+    to {
+        background: var(--accent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .path li.active::before {
+        animation: none;
+        background: var(--accent);
+    }
+}
+
+dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+}
+
+dd {
+    margin: 0;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }

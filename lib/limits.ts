@@ -1,0 +1,10 @@
+// How much the demo takes, and what it says at each limit. Pure, so that the browser can use it too.
+
+export const LIMITS = { characters: 1000, perHour: 10, perDay: 100 };
+
+export const LIMIT_MESSAGES = {
+    empty: 'Please write your ticket first.',
+    characters: 'A ticket can have at most 1,000 characters. Please shorten it.',
+    hour: 'You have sent 10 tickets in the last hour, the most the demo takes from one address. Please try again later.',
+    day: 'The demo has taken its 100 tickets of the last 24 hours. Please try again later.',
+};
