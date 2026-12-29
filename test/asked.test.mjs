@@ -243,6 +243,10 @@ test('a number with no currency may be a smaller sum', async () => {
         'Can I get ten back for the lamp from A1023?',
         'Quiero 20 de vuelta por la lámpara, pedido A1023.',
     ]);
+    await unclear('A1042', [
+        'Please refund twenty for the mugs from A1042.',
+        'Reembólsenme veinte por las tazas, pedido A1042.',
+    ]);
     await expect('A1023', [
         ['Please refund 1 lamp from A1023. I waited 20 days for it.', 8900],
         ['Please refund $89 for the lamp from A1023. It is 48 cm tall and one of my two cats broke it.', 8900],
