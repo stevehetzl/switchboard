@@ -67,6 +67,7 @@ const ADDRESS_CHANGES = {
         String.raw`\b(?:wrong|incorrect|old|previous|new|different|another|other) +(?:(?:delivery|shipping|postal|home|street|work) +)?${ADDRESS}`,
         String.raw`\b${ADDRESS}(?: +(?:on|for|of|in)${upTo(3)})?(?: +(?:is|was|i gave(?: you)?))? +(?:wrong|incorrect|out of date)\b`,
         String.raw`\b${ADDRESS}${upTo(5)} +(?:be|needs?) +(?:chang|updat|correct)(?:ed|ing)\b`,
+        String.raw`\b${ADDRESS}(?:'s| +has| +have)?(?: +(?:now|just|recently))? +changed\b`,
         String.raw`\b(?:send|ship|deliver|post|forward)${upTo(5)} +to +(?:(?:a|my|our) +)?(?:new|different|another) +(?:flat|house|home|office|apartment|place)\b`,
         String.raw`\b(?:send|ship|deliver)${upTo(5)} +to +(?:(?:the|my|our) +)?(?:flat|house|home|office|apartment|work|neighbou?r(?:'s)?|\d+)\b${upTo(4)} +instead\b`,
         String.raw`\bre-?direct${upTo(3)} +(?:parcel|package|order|delivery|it)\b`,
@@ -75,6 +76,7 @@ const ADDRESS_CHANGES = {
         String.raw`\b${CAMBIAR}${upTo(4)} +${DIRECCION}`,
         String.raw`\b(?:antigu[oa]|viej[oa]|nuev[oa]|otr[oa]) +${DIRECCION}`,
         String.raw`\b${DIRECCION}(?: +de (?:envio|entrega))?(?: +(?:es|esta))? +(?:equivocad[oa]|incorrect[oa]|erronea|antigu[oa]|viej[oa]|anterior|nuev[oa]|mal)\b`,
+        String.raw`\b${DIRECCION}(?: +de (?:envio|entrega))?(?: +ha)? +cambi(?:o|ado)\b`,
         String.raw`\b(?:equivo(?:c|qu)\w+ (?:de|en|con)(?: la| mi)?|mal(?: la| mi)) +${DIRECCION}`,
     ],
 };
@@ -104,8 +106,9 @@ const ITEM_CHANGES = {
 
 const SPEAKS_OF_ORDER = /\b((my|the|this|our) order|(i|we)('ve| have)? ordered|(mi|el) pedido|he pedido)\b/;
 // A question about how a change works, or whether one can be made, is not a request to make one
+// Not "como cambio de casa", which is "as I'm moving house"
 const HOW =
-    /\b(how (do|can|could|would|should|does)|how to|what happens (if|when)|do you (allow|let|offer|deliver|ship|accept)|if (i|we) (need|want|have)|como (puedo|se|hago|funciona)|que pasa si|si (quiero|necesito))\b/;
+    /\b(how (do|can|could|would|should|does)|how to|where (do|can|should) (i|we)|what happens (if|when)|do you (allow|let|offer|deliver|ship|accept)|if (i|we) (need|want|have)|como (puedo|se|hago|funciona)|(como|donde) (cambio|modifico|actualizo)(?! de (casa|piso))|donde (puedo|podemos|se)|que pasa si|si (quiero|necesito))\b/;
 const WHETHER = /\b((can|could|may) (i|we)|is (it|there a) (possible|way)|se puede|es posible|puedo)\b/;
 // But "Can I change the address on my order?" asks for it, and so does "Can I change my address?"
 const OWN = /\b((my|our) order|mi pedido|(my|our)( +\w+)? +address|mi (direccion|domicilio))\b/;
