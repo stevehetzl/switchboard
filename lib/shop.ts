@@ -121,7 +121,8 @@ const STOP_WORDS = new Set(
 function singular(word: string): string {
     if (word.length <= 3 || word.endsWith('ss')) return word;
     if (word.endsWith('ies')) return `${word.slice(0, -3)}y`;
-    if (word.endsWith('ves')) return `${word.slice(0, -3)}f`;
+    // Only "-elves", so that verbs such as "arrives" and "solves" keep their "ve".
+    if (word.endsWith('elves')) return `${word.slice(0, -3)}f`;
     if (/(ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2);
     return word.endsWith('s') ? word.slice(0, -1) : word;
 }

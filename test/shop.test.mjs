@@ -83,6 +83,7 @@ test('products and help pages are found by words', async () => {
     assert.equal((await shop.findProducts('the brass desk lamps'))[0].id, 'P01');
     assert.ok((await shop.findProducts('oak shelf'))[0].name.includes('Oak'));
     assert.ok(ids(await shop.findProducts('shelves')).includes('P06'));
+    assert.deepEqual(ids(await shop.findHelpPages('arrive')), ['cancelling', 'password-reset']);
     assert.equal((await shop.findHelpPages('how do I reset my password?'))[0].id, 'password-reset');
     assert.equal((await shop.findHelpPages('refund policy'))[0].id, 'refund-policy');
     assert.equal((await shop.findHelpPages('cancel my order'))[0].id, 'cancelling');
