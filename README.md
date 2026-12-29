@@ -108,6 +108,28 @@ see each step (the side is `cloud` unless you say `mini`; the settings are under
 npm run ticket -- "Where is order A1036?" --side mini
 ```
 
+## Scoring a model
+
+`evals/tickets.json` holds 40 made-up tickets, 20 plain and 20 hard, each with what should come of it.
+This runs the graph on them, one at a time, and scores it (run by hand only: it calls the model, and
+it refuses to run where `CI` is set):
+
+```sh
+npm run eval -- --side cloud
+npm run eval -- --side mini --model qwen3.5:9b --limit 5
+```
+
+It prints the score of each part (category, order id, language, needs a person, the policy's result,
+how it ends, what the reply must say and must not), the misses, and the time, tokens and cost. A reply
+that says something it must not fails its ticket, whatever else is right. It stops once the cost
+reaches `--max-usd` (default 0.25). The full result, with the set's version, the commit, the side and
+the model, is written as JSON to `evals/results/`, which git ignores. A ticket that waits for approval
+is scored as it waits: nothing is approved.
+
+The scoring is plain code (`lib/score.ts`): no model judges another. What a reply says is read by
+patterns, so look at the misses it prints before you trust a small difference between two models. When
+you change a ticket or a pattern, raise the set's `version`.
+
 ## Database
 
 One Postgres database holds the shop, the tickets, their runs and LangGraph's saved state. Set

@@ -39,7 +39,7 @@ function monthNames(language: string): Map<string, number> {
 }
 
 // The dates in a text, and the text without them
-function readDates(text: string, language: string): { dates: Mention[]; rest: string } {
+export function readDates(text: string, language: string): { dates: Mention[]; rest: string } {
     const names = monthNames(language);
     const month = `(${[...names.keys()].sort((a, b) => b.length - a.length).join('|')})`;
     const dates: Mention[] = [];
@@ -97,7 +97,7 @@ const NUMBER = '(\\d+(?:[.,]\\d+)*)';
 const CURRENCY: Record<string, string> = { '€': '€', eur: '€', euro: '€', euros: '€', '£': '£', gbp: '£', pound: '£', pounds: '£' };
 
 // Each amount and percentage as a key, such as "$4200", with the way it was written
-function readAmounts(text: string): Map<string, string> {
+export function readAmounts(text: string): Map<string, string> {
     const found = new Map<string, string>();
     const add = (shown: string, unit: string, number: string) =>
         found.set(`${unit}${hundredths(number)}`, shown.trim());

@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# results of `npm run eval`
+/evals/results/
+
 # next.js
 /.next/
 /out/
