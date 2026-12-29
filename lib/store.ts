@@ -59,6 +59,24 @@ export interface Ending {
     proposal: Proposal | null;
 }
 
+// A ticket as it was sent, and the side and model of its first run
+export interface Sending {
+    text: string;
+    visitorId: string;
+    side: Side;
+    model: string;
+}
+
+// A line of the owner's list: the ticket, and where its latest run stands
+export interface Listed {
+    id: string;
+    text: string;
+    createdAt: Date;
+    side: Side;
+    status: Run['status'];
+    outcome: Outcome | null;
+}
+
 export class LeaseLost extends Error {
     constructor(runId: string) {
         super(`The lease on run ${runId} is lost`);
@@ -96,7 +114,17 @@ const SENT = `select count(*)::int as "day",
         (count(*) filter (where address_key = $1 and created_at > now() - interval '1 hour'))::int as "hour"
     from tickets where address_key is not null and created_at > now() - interval '1 day'`;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Each ticket with its latest run, the newest ticket first
+const LIST = `select tickets.id, tickets.text, tickets.created_at as "createdAt",
+        latest.side, latest.status, latest.outcome
+    from tickets
+    join lateral (
+        select side, status, outcome from runs where ticket_id = tickets.id order by created_at desc, id desc limit 1
+    ) latest on true
+    order by tickets.created_at desc, tickets.id desc
+    limit $1 offset $2`;
+
+const UUID =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Postgres takes no NUL character, in text or in JSON, and no half of a surrogate pair in JSON. A ticket
 // or a model could hold either, and a step's result cut through an emoji ends in such a half.
@@ -128,6 +156,24 @@ export async function holdLease(connection: Queryable, lease: Lease): Promise<vo
     if (rows.length === 0) throw new LeaseLost(lease.runId);
 }
 
+// The ticket and its first run, in the caller's transaction. Without an address key the limits don't
+// count the ticket.
+async function addSent(
+    connection: Queryable,
+    sent: Sending,
+    addressKey: string | null,
+): Promise<{ ticket: Ticket; run: Run }> {
+    const { rows: tickets } = await connection.query<Ticket>(
+        `insert into tickets (text, visitor_id, address_key) values ($1, $2, $3) returning ${TICKET}`,
+        [clean(sent.text), sent.visitorId, addressKey],
+    );
+    const { rows: runs } = await connection.query<Run>(
+        `insert into runs (ticket_id, side, model) values ($1, $2, $3) returning ${RUN}`,
+        [tickets[0].id, sent.side, sent.model],
+    );
+    return { ticket: tickets[0], run: runs[0] };
+}
+
 export function createStore(db: Database) {
     return {
         async createTicket({ text, visitorId }: { text: string; visitorId: string }): Promise<Ticket> {
@@ -141,7 +187,7 @@ export function createStore(db: Database) {
         // A visitor's ticket and its first run, unless a limit is reached. One at a time, so that two
         // tickets sent together can't both take the last place.
         async addVisitorTicket(
-            sent: { text: string; visitorId: string; addressKey: string; side: Side; model: string },
+            sent: Sending & { addressKey: string },
             limits: { perHour: number; perDay: number },
         ): Promise<{ ticket: Ticket; run: Run } | { limit: 'hour' | 'day' }> {
             return transaction(db, async (connection) => {
@@ -150,16 +196,18 @@ export function createStore(db: Database) {
                 // The day first: after it, another try within the hour wouldn't help
                 if (counted.rows[0].day >= limits.perDay) return { limit: 'day' as const };
                 if (counted.rows[0].hour >= limits.perHour) return { limit: 'hour' as const };
-                const { rows: tickets } = await connection.query<Ticket>(
-                    `insert into tickets (text, visitor_id, address_key) values ($1, $2, $3) returning ${TICKET}`,
-                    [clean(sent.text), sent.visitorId, sent.addressKey],
-                );
-                const { rows: runs } = await connection.query<Run>(
-                    `insert into runs (ticket_id, side, model) values ($1, $2, $3) returning ${RUN}`,
-                    [tickets[0].id, sent.side, sent.model],
-                );
-                return { ticket: tickets[0], run: runs[0] };
+                return addSent(connection, sent, sent.addressKey);
             });
+        },
+
+        // The owner's ticket and its first run. No limit holds it back, and it takes no visitor's place.
+        async addOwnerTicket(sent: Sending): Promise<{ ticket: Ticket; run: Run }> {
+            return transaction(db, (connection) => addSent(connection, sent, null));
+        },
+
+        // All tickets that have a run, for the owner
+        async listTickets({ limit, offset }: { limit: number; offset: number }): Promise<Listed[]> {
+            return (await db.query<Listed>(LIST, [limit, offset])).rows;
         },
 
         // A ticket can have more than one run. A new one opens it again.

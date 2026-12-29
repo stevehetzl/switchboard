@@ -5,10 +5,11 @@ import { DatabaseError } from '../lib/db.ts';
 import { needsSetup } from '../lib/demo.ts';
 import { CHECK_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
 import { LIMIT_MESSAGES } from '../lib/limits.ts';
+import { createSession, SESSION_SECONDS } from '../lib/session.ts';
 import { isSetUp } from '../lib/setup.ts';
 import { createFileShop } from '../lib/shop.ts';
 import { createStore } from '../lib/store.ts';
-import { findTicket, pickUp, sendTicket } from '../lib/tickets.ts';
+import { findTicket, listTickets, PAGE_SIZE, pickUp, sendTicket } from '../lib/tickets.ts';
 import { addressOf, cookieOptions, newVisitor, readVisitor } from '../lib/visitor.ts';
 import { fakeStoreDatabase } from './fake-store-database.mjs';
 
@@ -179,6 +180,104 @@ test('the browser is given only the fields of the view', async () => {
     assert.equal(view.status, 'done');
     assert.equal(view.reply, REPLY);
     assert.deepEqual([view.tokensIn, view.tokensOut, view.costUsd], [30, 15, 0.003]);
+});
+
+const AUTH = { sessionSecret: 's'.repeat(32), ownerId: 1001 };
+const session = () => createSession('made-up-owner', AUTH);
+
+// As `setup`, with sign-in set up
+function owned() {
+    const { db, tickets } = setup();
+    const signedIn = { ...tickets, auth: AUTH };
+    const send = (more) => sendTicket(signedIn, { address: '192.0.2.1', text: TICKET, ...more });
+    return { db, tickets: signedIn, send };
+}
+
+// Sessions that must not count: made up, signed with another key or for another account, or ended
+function forgedSessions() {
+    const [payload, signature] = session().split('.');
+    const flipped = (signature[0] === 'A' ? 'B' : 'A') + signature.slice(1);
+    return [
+        undefined,
+        '',
+        payload,
+        `${payload}.${flipped}`,
+        createSession('made-up-owner', { ...AUTH, sessionSecret: 'x'.repeat(32) }),
+        createSession('made-up-owner', { ...AUTH, ownerId: 2002 }),
+        createSession('made-up-owner', AUTH, Date.now() - SESSION_SECONDS * 1000),
+    ];
+}
+
+test('the owner sees every ticket', async () => {
+    const { tickets, send } = owned();
+    const first = await send();
+    const second = await send({ address: '192.0.2.2', text: 'Where is order A1036?' });
+
+    for (const sent of [first, second]) {
+        const found = await findTicket(tickets, undefined, sent.id, session());
+        assert.equal(found.own, false);
+    }
+    assert.equal((await findTicket(tickets, first.cookie, first.id, session())).own, true);
+    assert.equal(await findTicket(tickets, undefined, 'not-an-id', session()), undefined);
+
+    const listed = await listTickets(tickets, session(), 1);
+    assert.deepEqual(
+        listed.tickets.map(({ id, side, status }) => [id, side, status]),
+        [
+            [second.id, 'cloud', 'queued'],
+            [first.id, 'cloud', 'queued'],
+        ],
+    );
+    assert.equal(listed.more, false);
+});
+
+test('the list comes in pages, and a page number that makes no sense is the first', async () => {
+    const { tickets, send } = owned();
+    for (let i = 0; i < PAGE_SIZE + 1; i++) await send({ session: session() });
+    const first = await listTickets(tickets, session(), 1);
+    assert.deepEqual([first.tickets.length, first.page, first.more], [PAGE_SIZE, 1, true]);
+    const second = await listTickets(tickets, session(), 2);
+    assert.deepEqual([second.tickets.length, second.page, second.more], [1, 2, false]);
+    for (const page of [0, -1, 1.5, NaN, Infinity, 1e30]) {
+        assert.equal((await listTickets(tickets, session(), page)).page, 1, String(page));
+    }
+});
+
+test('a visitor still sees only their own tickets, also with a forged session', async () => {
+    const { db, tickets, send } = owned();
+    const mine = await send();
+    const theirs = await send({ address: '192.0.2.2' });
+    for (const forged of forgedSessions()) {
+        assert.equal(await findTicket(tickets, mine.cookie, theirs.id, forged), undefined, forged);
+        assert.equal(await findTicket(tickets, undefined, theirs.id, forged), undefined, forged);
+        assert.equal((await findTicket(tickets, mine.cookie, mine.id, forged)).view.text, TICKET);
+        const before = db.log.length;
+        assert.equal(await listTickets(tickets, forged, 1), undefined, forged);
+        assert.equal(db.log.length, before);
+    }
+    // Without sign-in set up, not even a good session counts
+    const off = { ...tickets, auth: null };
+    assert.equal(await findTicket(off, mine.cookie, theirs.id, session()), undefined);
+    assert.equal(await listTickets(off, session(), 1), undefined);
+});
+
+test("the owner has no ticket limit, and takes none of the visitors' places", async () => {
+    const { db, send } = owned();
+    const owner = await send({ session: session() });
+    assert.equal(db.tickets.get(owner.id).addressKey, null);
+    assert.equal(db.tickets.get(owner.id).visitorId, readVisitor(owner.cookie, SECRET));
+    for (let i = 0; i < 110; i++) assert.equal((await send({ session: session() })).status, 201);
+    for (let i = 0; i < 10; i++) assert.equal((await send()).status, 201);
+    assert.equal((await send()).status, 429);
+    assert.equal((await send({ session: session() })).status, 201);
+    // The length of a ticket is still limited
+    assert.equal((await send({ session: session(), text: 'x'.repeat(1001) })).status, 400);
+});
+
+test('a forged session does not lift the limits', async () => {
+    const { send } = owned();
+    for (let i = 0; i < 10; i++) assert.equal((await send()).status, 201);
+    for (const forged of forgedSessions()) assert.equal((await send({ session: forged })).status, 429, forged);
 });
 
 test('an interrupted run is picked up again once its lease has ended', async () => {

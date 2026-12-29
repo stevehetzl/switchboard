@@ -60,6 +60,17 @@ export function fakeStoreDatabase() {
         if (/^(begin|commit|rollback)$/.test(sql)) return [];
         if (sql.startsWith('select pg_advisory_xact_lock')) return [];
         if (sql.startsWith('select count(*)::int as "day"')) return [sent(sql, values)];
+        if (sql.startsWith('select tickets.id, tickets.text')) {
+            const [limit, offset] = values;
+            // In the order they were added, so the newest is last
+            const listed = [...tickets.values()].reverse().flatMap(({ id, text, createdAt }) => {
+                const latest = [...runs.values()].filter((r) => r.ticketId === id).at(-1);
+                if (!latest) return [];
+                const { side, status, outcome } = latest;
+                return [{ id, text, createdAt, side, status, outcome }];
+            });
+            return listed.slice(offset, offset + limit);
+        }
         if (sql.startsWith('insert into tickets')) {
             const [body, visitorId, addressKey = null] = values;
             const ticket = { id: newId(), text: body, visitorId, addressKey, status: 'open', createdAt: now() };
