@@ -6,7 +6,7 @@ import type { PathNode, TicketView } from '@/lib/progress.ts';
 import Decision from './decision';
 
 const ASK_MS = 1000;
-// While a ticket waits for approval, which the owner may give from elsewhere
+// While a ticket waits for approval, which the owner may give from elsewhere, or for the Mac mini
 const WAITING_ASK_MS = 10_000;
 const STATE_WORDS = { done: 'done', active: 'running', waiting: 'waiting', skipped: 'not needed' };
 
@@ -57,12 +57,13 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
             told.current = next;
             if (lines.length > 0) setSaid((before) => [...before, ...lines]);
         };
-        const askLater = (status: TicketView['status']) => {
-            if (status !== 'done') timer = setTimeout(ask, status === 'waiting' ? WAITING_ASK_MS : ASK_MS);
+        const askLater = (status: TicketView['status'], slowly = status === 'waiting') => {
+            if (status !== 'done') timer = setTimeout(ask, slowly ? WAITING_ASK_MS : ASK_MS);
         };
 
         async function ask() {
             let status: TicketView['status'] = 'running';
+            let slowly = false;
             try {
                 const response = await fetch(`/api/tickets/${id}`, { cache: 'no-store', signal: controller.signal });
                 if (response.status === 404) return setTrouble('There is no such ticket any more.');
@@ -72,11 +73,12 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
                 setTrouble('');
                 tell(next);
                 status = next.status;
+                slowly = status === 'waiting' || next.miniAway !== null;
             } catch {
                 if (controller.signal.aborted) return;
                 setTrouble("Can't get the progress right now. Trying again.");
             }
-            askLater(status);
+            askLater(status, slowly);
         }
 
         function first() {
@@ -107,10 +109,15 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
                       ? progress.OUTCOME_LABELS.needs_approval
                       : view.status === 'queued'
                         ? 'Waiting to start…'
-                        : 'Working on it…'}
+                        : view.miniAway
+                          ? 'Waiting for the Mac mini…'
+                          : 'Working on it…'}
             </p>
             <p role="status" className="warning">
                 {trouble}
+            </p>
+            <p role="status" className="warning">
+                {view.miniAway && progress.MINI_AWAY_LABELS[view.miniAway]}
             </p>
             <ol className="path">
                 {progress.pathOf(view).map((node, index) => (

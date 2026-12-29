@@ -6,6 +6,8 @@ export function fakeStoreDatabase() {
     const runs = new Map();
     // The order_changes table
     const changes = [];
+    // The settings table: key to { value, updatedAt }
+    const settings = new Map();
     const log = [];
     let seconds = 0;
     let ids = 0;
@@ -27,6 +29,8 @@ export function fakeStoreDatabase() {
     const shown = (run) => {
         const copy = structuredClone(run);
         delete copy.token;
+        // The lease's end is a time, as from the database
+        if (copy.leaseUntil !== null) copy.leaseUntil = new Date(copy.leaseUntil * 1000);
         return copy;
     };
 
@@ -58,11 +62,43 @@ export function fakeStoreDatabase() {
         return { day: day.length, hour: mine.length };
     }
 
+    const saved = (key, column) => structuredClone(settings.get(key)?.[column] ?? null);
+
+    // What each side has in line and has done since midnight UTC
+    function sides(sql) {
+        const midnight = Math.floor(seconds / 86_400) * 86_400_000;
+        return ['cloud', 'mini'].flatMap((side) => {
+            const mine = [...runs.values()].filter((r) => r.side === side);
+            const today = mine.filter((r) => r.createdAt >= midnight);
+            const inLine = mine.filter(
+                (r) => r.status === 'queued' || (r.status === 'running' && sql.includes('lease_until <= now()') && ended(r)),
+            );
+            if (today.length === 0 && !mine.some((r) => r.status === 'queued' || r.status === 'running')) return [];
+            const tickets = (of) => new Set(of.map((r) => r.ticketId)).size;
+            const costUsd = today.reduce((sum, r) => sum + (r.costUsd ?? 0), 0);
+            const unpriced = today.filter((r) => r.costUsd === null && r.steps.length > 0).length;
+            return [{ side, inLine: tickets(inLine), tickets: tickets(today), costUsd, unpriced }];
+        });
+    }
+
     function answer(text, values) {
         const sql = text.replace(/\s+/g, ' ').trim();
         if (/^(begin|commit|rollback)$/.test(sql)) return [];
         if (sql.startsWith('select pg_advisory_xact_lock')) return [];
         if (sql.startsWith('select count(*)::int as "day"')) return [sent(sql, values)];
+        if (sql.startsWith('select now() as "now"')) {
+            const checkIn = saved('mini_checkin', 'value');
+            const checkedInAt = saved('mini_checkin', 'updatedAt');
+            return [{ now: now(), stored: saved('switch', 'value'), checkIn, checkedInAt }];
+        }
+        if (sql === "select value from settings where key = 'switch'") {
+            return settings.has('switch') ? [{ value: saved('switch', 'value') }] : [];
+        }
+        if (sql.startsWith("insert into settings (key, value) values ('switch', $1)")) {
+            settings.set('switch', { value: JSON.parse(values[0]), updatedAt: now() });
+            return [];
+        }
+        if (sql.startsWith('select side, (count(distinct ticket_id)')) return sides(sql);
         if (sql.startsWith('select tickets.id, tickets.text')) {
             const [limit, offset] = values;
             // In the order they were added, so the newest is last
@@ -196,8 +232,13 @@ export function fakeStoreDatabase() {
         tickets,
         runs,
         changes,
+        settings,
         log,
         query,
+        // The mini's worker checks in, or did `ago` seconds ago
+        checkIn(value, ago = 0) {
+            settings.set('mini_checkin', { value, updatedAt: new Date((seconds - ago) * 1000) });
+        },
         connect: async () => ({ query, release: () => log.push('release') }),
         end: async () => {},
         pass(more) {

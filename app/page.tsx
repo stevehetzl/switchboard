@@ -2,6 +2,7 @@ import { connection } from 'next/server';
 import samples from '@/data/sample-tickets.json';
 import { isSetUp, NOT_SET_UP } from '@/lib/setup.ts';
 import site from '@/site.json';
+import SwitchPanel from './switch-panel';
 import TicketForm from './ticket-form';
 
 export default async function Home() {
@@ -18,6 +19,7 @@ export default async function Home() {
             </p>
             {!ready && <p className="warning">{NOT_SET_UP}</p>}
             <TicketForm ready={ready} samples={samples.map(({ id, title, text }) => ({ id, title, text }))} />
+            {ready && <SwitchPanel />}
         </main>
     );
 }

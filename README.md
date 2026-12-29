@@ -19,9 +19,10 @@ How changes are made here: `AGENTS.md`.
 ## The ticket page
 
 On the home page a visitor sends a ticket, and `/tickets/<id>` shows it go through the graph: each
-step with its result, time, model, tokens and cost, then the reply and the totals. For now every
-ticket runs in the cloud, in the route's own function after it has answered. A run that was
-interrupted is picked up again when its page asks for progress, once its lease has ended.
+step with its result, time, model, tokens and cost, then the reply and the totals. A cloud ticket
+runs in the route's own function after it has answered. A run that was interrupted is picked up again
+when its page asks for progress, once its lease has ended. A mini ticket waits for the worker on the
+mini, which is not built yet.
 
 It needs a database that was made ready (below) and three settings, in `.env.local` or in Vercel.
 Without them the page says that the demo isn't set up yet.
@@ -35,6 +36,24 @@ A visitor sees only the tickets sent with their cookie (the owner sees all of th
 limits are in `lib/limits.ts`: 1,000 characters a ticket, 10 tickets an hour from one address and 100
 in 24 hours for the site. The address is taken from `x-real-ip` or `x-forwarded-for`, which Vercel
 sets itself; on another host, the proxy in front must set them, or a visitor could choose their own.
+
+## The switch
+
+The home page shows where new tickets run, whether the mini is online and when it last checked in,
+and for each side the model, the tickets in line, and today's tickets and spend (from midnight UTC).
+Everyone sees it. Only the signed-in owner can change it (`POST /api/switch`), and a change counts for
+the next ticket, with no deploy.
+
+- **Cloud** (the default) and **Mini** send every new ticket to that side. On Mini, tickets wait in
+  line while the mini is offline or not ready, and the pages say so.
+- **Auto** uses the mini when its worker checked in during the last 2 minutes, is ready and isn't
+  busy, and otherwise the cloud.
+- Each side's model is chosen from a list the owner adds to and removes from. A cloud model is named
+  `maker/model`, a mini model `model:tag`, never with a host.
+- A ticket keeps the side and model it started with, also after a pause for approval.
+
+The worker checks in by writing the `mini_checkin` row of `settings` (see `db/schema.sql`). It has to
+do that more often than every 2 minutes (`ONLINE_SECONDS` in `lib/switch.ts`), also while it works.
 
 ## Approval
 
@@ -115,9 +134,9 @@ node --env-file-if-exists=.env.local scripts/prove-resume.mjs
 variables; all but the key have a default:
 
 - `OPENROUTER_API_KEY`: the key for OpenRouter. The cloud side needs it.
-- `CLOUD_MODEL`: the model on OpenRouter.
+- `CLOUD_MODEL`: the model on OpenRouter, for the site until the owner picks one on the switch.
 - `OLLAMA_URL`: Ollama's OpenAI-compatible address (default `http://localhost:11434/v1`).
-- `MINI_MODEL`: the model on Ollama.
+- `MINI_MODEL`: the model on Ollama, likewise.
 
 To try one, send it a line (the settings can sit in `.env.local`, which git ignores):
 

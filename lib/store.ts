@@ -7,6 +7,8 @@ import { transaction } from './db.ts';
 import type { Database, Queryable } from './db.ts';
 import type { Approval, Outcome, Proposal, Step } from './graph/index.ts';
 import type { Side } from './model.ts';
+import { readCheckIn } from './switch.ts';
+import type { CheckIn } from './switch.ts';
 
 export interface Ticket {
     id: string;
@@ -54,8 +56,12 @@ export interface Claimed {
     lease: Lease;
 }
 
-// Either the oldest waiting run of a side, or the one run that is named
-export type Claim = { holder: string; leaseSeconds: number } & ({ side: Side } | { runId: string });
+// Either the oldest waiting run of a side, or the one run that is named, and then only if it is of the
+// side when one is given
+export type Claim = { holder: string; leaseSeconds: number } & (
+    | { side: Side; runId?: string }
+    | { runId: string; side?: Side }
+);
 
 // What a run ended with
 export interface Ending {
@@ -80,6 +86,25 @@ export interface Sending {
     visitorId: string;
     side: Side;
     model: string;
+}
+
+// The switch's rows, and the database's time when they were read
+export interface SwitchRows {
+    stored: unknown;
+    checkIn: CheckIn | null;
+    now: Date;
+}
+
+// What a side has in line and has done today
+export interface SideCount {
+    side: Side;
+    // Tickets with a run that no worker is on
+    inLine: number;
+    // The tickets and spend of the runs made since midnight UTC
+    tickets: number;
+    costUsd: number;
+    // Today's runs that called a model and don't know the cost, so that the spend is at least `costUsd`
+    unpriced: number;
 }
 
 // A line of the owner's list: the ticket, and where its latest run stands
@@ -149,6 +174,27 @@ const CHANGE = `insert into order_changes (run_id, action, ticket_id, order_id, 
     on conflict do nothing returning run_id`;
 
 const CHANGED = 'select run_id from order_changes where run_id = $1 and action = $2';
+
+const SWITCH = `select now() as "now",
+    (select value from settings where key = 'switch') as "stored",
+    (select value from settings where key = 'mini_checkin') as "checkIn",
+    (select updated_at from settings where key = 'mini_checkin') as "checkedInAt"`;
+
+const SAVE_SWITCH = `insert into settings (key, value) values ('switch', $1)
+    on conflict (key) do update set value = excluded.value, updated_at = now()`;
+
+const TODAY = `date_trunc('day', now(), 'UTC')`;
+
+const SIDES_TODAY = `select side,
+        (count(distinct ticket_id) filter (
+            where status = 'queued' or (status = 'running' and lease_until <= now())
+        ))::int as "inLine",
+        (count(distinct ticket_id) filter (where created_at >= ${TODAY}))::int as "tickets",
+        coalesce(sum(cost_usd) filter (where created_at >= ${TODAY}), 0)::double precision as "costUsd",
+        (count(*) filter (where created_at >= ${TODAY} and cost_usd is null and steps <> '[]'))::int as "unpriced"
+    from runs
+    where created_at >= ${TODAY} or status in ('queued', 'running')
+    group by side`;
 
 const UUID =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -236,6 +282,30 @@ export function createStore(db: Database) {
             return (await db.query<Listed>(LIST, [limit, offset])).rows;
         },
 
+        async readSwitch(): Promise<SwitchRows> {
+            type Row = { now: Date; stored: unknown; checkIn: unknown; checkedInAt: Date | null };
+            const { rows } = await db.query<Row>(SWITCH);
+            const { now, stored, checkIn, checkedInAt } = rows[0];
+            return { now, stored, checkIn: readCheckIn(checkIn, checkedInAt) };
+        },
+
+        // Saves what `change` makes of the stored switch, or nothing when it gives undefined. One change at
+        // a time, so that two don't write over each other.
+        async updateSwitch(change: (stored: unknown) => object | undefined): Promise<void> {
+            return transaction(db, async (connection) => {
+                await connection.query("select pg_advisory_xact_lock(hashtext('switchboard:switch'))");
+                const { rows } = await connection.query<{ value: unknown }>(
+                    "select value from settings where key = 'switch'",
+                );
+                const next = change(rows[0]?.value);
+                if (next) await connection.query(SAVE_SWITCH, [json(next)]);
+            });
+        },
+
+        async sidesToday(): Promise<SideCount[]> {
+            return (await db.query<SideCount>(SIDES_TODAY)).rows;
+        },
+
         // A ticket can have more than one run. A new one opens it again.
         async createRun(ticketId: string, { side, model }: { side: Side; model: string }): Promise<Run> {
             const { rows } = await db.query<Run>(
@@ -268,8 +338,8 @@ export function createStore(db: Database) {
             const { rows } = await db.query<Run & { token: string; text: string }>(CLAIM, [
                 wanted.holder,
                 wanted.leaseSeconds,
-                'side' in wanted ? wanted.side : null,
-                'runId' in wanted ? wanted.runId : null,
+                wanted.side ?? null,
+                wanted.runId ?? null,
             ]);
             if (!rows[0]) return undefined;
             const { token, text, ...run } = rows[0];

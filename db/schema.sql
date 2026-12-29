@@ -107,7 +107,9 @@ create table if not exists order_changes (
     unique (ticket_id, order_id)
 );
 
--- The switch, which a later change uses
+-- The switch and the mini's check-in, one row each:
+-- 'switch': { "mode": "cloud" | "auto" | "mini", "cloud": { "model": "…", "models": ["…"] }, "mini": { … } }
+-- 'mini_checkin': { "ready": true, "busy": false }, where `updated_at` is the time of the check-in
 create table if not exists settings (
     key text primary key,
     value jsonb not null,

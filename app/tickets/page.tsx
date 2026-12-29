@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { readAuthConfig } from '@/lib/auth.ts';
 import { logError, needsSetup, openDemo } from '@/lib/demo.ts';
-import { OUTCOME_LABELS, SIDE_LABELS } from '@/lib/progress.ts';
+import { OUTCOME_LABELS, SIDE_LABELS, when } from '@/lib/progress.ts';
 import { readSession, SESSION_COOKIE } from '@/lib/session.ts';
 import { NOT_SET_UP } from '@/lib/setup.ts';
 import type { Listed } from '@/lib/store.ts';
@@ -25,8 +25,6 @@ function standing({ status, outcome }: Listed) {
     if (status === 'waiting') return OUTCOME_LABELS.needs_approval;
     return status === 'queued' ? 'Waiting to start' : 'Working on it';
 }
-
-const when = (date: Date) => `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 async function read(session: string, page: number) {
     try {
