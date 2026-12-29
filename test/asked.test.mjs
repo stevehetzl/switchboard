@@ -228,6 +228,19 @@ test('a request for less than everything, with no amount, is not the whole order
     ]);
 });
 
+test('one that is picked out without its name is not all of them', async () => {
+    await unclear('A1042', [
+        'Quiero el reembolso de las tazas del pedido A1042, solo una está rota.',
+        'The mugs from A1042 came and the second is cracked. Please refund.',
+        'Las tazas del pedido A1042 llegaron y la segunda está rota. Quiero el reembolso.',
+    ]);
+    await unclear('A1026', ['Las tazas del pedido A1026 llegaron y una está rota. Quiero el reembolso.']);
+    await expect('A1042', [
+        ['Quiero una devolución de las tazas del pedido A1042.', 2800],
+        ['The mugs from A1042 came the last week of November. Please refund them.', 2800],
+    ]);
+});
+
 test('a number with no currency may be a smaller sum', async () => {
     await unclear('A1023', [
         'Please refund 20 for the lamp from A1023.',

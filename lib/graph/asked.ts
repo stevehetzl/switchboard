@@ -111,7 +111,7 @@ const NOT_A_COUNT = new RegExp(
 );
 // What is left of a ticket for several items once its items were read, and still picks out some of them
 const PICKS = new RegExp(
-    `\\b(${NUMBER}|${TENS}|\\d\\w*|x\\d+|single|another|others?|some|several|most|ones|rest|remaining|pair|dozen|(first|second|third|last) of|at least|or more|more than(?! ;)|otr[oa]s?|una de|unas|unos|vari[oa]s|item|thing|piece|product|articulo|producto|pieza)\\b`,
+    `\\b(${NUMBER}|${TENS}|\\d\\w*|x\\d+|single|another|others?|some|several|most|ones|rest|remaining|pair|dozen|(first|second|third|last) of|(the|my) (first|second|third|last)(?! (time|days?|weeks?|months?|years?|order|message|email|minute))|(el|la) (primer[oa]?|segund[oa]|tercer[oa]?|ultim[oa])(?! (vez|dia|semana|mes|ano|pedido|mensaje|correo))|at least|or more|more than(?! ;)|otr[oa]s?|una(?! (devolucion|pregunta|solicitud|respuesta|compra|duda|consulta|foto|grieta|vez|pena))|unas|unos|vari[oa]s|item|thing|piece|product|articulo|producto|pieza)\\b`,
 );
 // Two items, both of them
 const BOTH = /\b(both|ambos|ambas|los dos|las dos|the two( of them)?)\b/g;
