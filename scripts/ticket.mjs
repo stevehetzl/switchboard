@@ -1,4 +1,5 @@
-// Runs one ticket through the support graph and prints each step and the reply.
+// Runs one ticket through the support graph and prints each step and the reply. A draft that the check
+// did not pass is printed under it, and then the facts, so that the check can be judged.
 //   npm run ticket -- "<text>" [--side cloud|mini]
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -40,11 +41,22 @@ try {
         checkpointer: new MemorySaver(),
     });
     const config = { configurable: { thread_id: randomUUID() } };
+    let draft = '';
+    let notPassed = false;
     for await (const update of await graph.stream({ ticket: text }, { ...config, streamMode: 'updates' })) {
-        for (const change of Object.values(update)) change.steps?.forEach(print);
+        for (const [node, change] of Object.entries(update)) {
+            change.steps?.forEach(print);
+            draft = change.draftText ?? draft;
+            // The check either rejects a draft, or its model call fails and nothing has judged it
+            if (node === 'check' && (change.rejected || change.personReason)) {
+                notPassed = true;
+                console.log(`\n${change.rejected ? 'Rejected' : 'Unchecked'} draft: ${JSON.stringify(draft)}\n`);
+            }
+        }
     }
 
-    const { outcome, proposal, reply } = (await graph.getState(config)).values;
+    const { facts, outcome, proposal, reply } = (await graph.getState(config)).values;
+    if (notPassed) console.log(`\nFacts:\n${facts.map((fact) => `- ${fact}`).join('\n')}`);
     console.log(`\nEnd: ${outcome.replace('_', ' ')}`);
     if (proposal) {
         console.log(`Proposed: ${proposal.action} order ${proposal.orderId}, ${dollars(proposal.amountCents)} paid back`);
