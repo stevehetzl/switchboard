@@ -63,7 +63,7 @@ create table if not exists runs (
     ticket_id uuid not null references tickets (id) on delete cascade,
     side text not null check (side in ('cloud', 'mini')),
     model text not null,
-    -- 'queued', 'running' or 'done'
+    -- 'queued', 'running', 'waiting' (for approval) or 'done'
     status text not null default 'queued',
     created_at timestamptz not null default now(),
     started_at timestamptz,
@@ -83,8 +83,29 @@ create table if not exists runs (
     lease_until timestamptz
 );
 
+-- The pause for approval: the facts and language that an edited reply is checked against, what was
+-- decided, and when the run started and stopped waiting
+alter table runs add column if not exists review jsonb;
+alter table runs add column if not exists approval jsonb;
+alter table runs add column if not exists paused_at timestamptz;
+alter table runs add column if not exists decided_at timestamptz;
+
 create index if not exists runs_ticket on runs (ticket_id);
 create index if not exists runs_waiting on runs (side, created_at) where status in ('queued', 'running');
+
+-- The approved changes to orders, one row per run and action. A row is the order's change: it lies over
+-- the shop's own data, which stays as it is, and only its ticket's lookups see it. So a ticket changes
+-- an order once.
+create table if not exists order_changes (
+    run_id uuid not null references runs (id) on delete cascade,
+    action text not null check (action in ('refund', 'cancel')),
+    ticket_id uuid not null references tickets (id) on delete cascade,
+    order_id text not null,
+    amount_cents integer not null,
+    created_at timestamptz not null default now(),
+    primary key (run_id, action),
+    unique (ticket_id, order_id)
+);
 
 -- The switch, which a later change uses
 create table if not exists settings (

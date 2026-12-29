@@ -130,6 +130,19 @@ button[aria-disabled='true'] {
     outline-offset: 2px;
 }
 
+/* Approve, edit and decline */
+.choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+h3 {
+    font-size: 0.95rem;
+    margin: 1rem 0 0.35rem;
+}
+
 fieldset {
     display: flex;
     flex-wrap: wrap;

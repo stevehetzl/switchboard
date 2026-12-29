@@ -4,6 +4,8 @@
 export function fakeStoreDatabase() {
     const tickets = new Map();
     const runs = new Map();
+    // The order_changes table
+    const changes = [];
     const log = [];
     let seconds = 0;
     let ids = 0;
@@ -38,6 +40,7 @@ export function fakeStoreDatabase() {
         const run = { id: newId(), ticketId, side, model, status: 'queued', steps: [], createdAt: now() };
         Object.assign(run, { tokensIn: null, tokensOut: null, costUsd: null, outcome: null, reply: null });
         Object.assign(run, { proposal: null, finishedAt: null, leaseHolder: null, leaseUntil: null, token: null });
+        Object.assign(run, { review: null, approval: null, pausedAt: null, decidedAt: null });
         runs.set(run.id, run);
         return shown(run);
     }
@@ -128,6 +131,43 @@ export function fakeStoreDatabase() {
             Object.assign(run, { leaseHolder: null, leaseUntil: null, token: null });
             return [{ ticketId: run.ticketId }];
         }
+        if (sql.startsWith("update runs set status = 'waiting'")) {
+            const run = held(sql, values);
+            if (!run) return [];
+            written(run, values.slice(2, 6));
+            const [outcome, reply, proposal, review] = values.slice(6);
+            Object.assign(run, { status: 'waiting', outcome, reply, pausedAt: now() });
+            Object.assign(run, { proposal: proposal && JSON.parse(proposal), review: JSON.parse(review) });
+            Object.assign(run, { leaseHolder: null, leaseUntil: null, token: null });
+            return [{ id: run.id }];
+        }
+        if (sql.startsWith("update runs set status = 'queued'")) {
+            const [runId, approval] = values;
+            const run = runs.get(runId);
+            if (!run || (sql.includes("status = 'waiting'") && run.status !== 'waiting')) return [];
+            Object.assign(run, { status: 'queued', approval: JSON.parse(approval), decidedAt: now() });
+            return [{ id: run.id }];
+        }
+        if (sql.startsWith('select action, order_id')) {
+            return changes
+                .filter((change) => change.ticketId === values[0])
+                .map(({ action, orderId, amountCents, at }) => ({ action, orderId, amountCents, at }));
+        }
+        if (sql.startsWith('insert into order_changes')) {
+            const [runId, action, orderId, amountCents] = values;
+            const { ticketId } = runs.get(runId);
+            // The primary key and the unique constraint
+            const taken = changes.some(
+                (c) => (c.runId === runId && c.action === action) || (c.ticketId === ticketId && c.orderId === orderId),
+            );
+            if (taken && sql.includes('on conflict do nothing')) return [];
+            changes.push({ runId, action, ticketId, orderId, amountCents, at: now() });
+            return [{ run_id: runId }];
+        }
+        if (sql.startsWith('select run_id from order_changes')) {
+            const [runId, action] = values;
+            return changes.filter((c) => c.runId === runId && c.action === action).map(() => ({ run_id: runId }));
+        }
         if (sql.startsWith('select id from runs where id = $1')) {
             const run = held(sql, values);
             return run ? [{ id: run.id }] : [];
@@ -155,6 +195,7 @@ export function fakeStoreDatabase() {
     return {
         tickets,
         runs,
+        changes,
         log,
         query,
         connect: async () => ({ query, release: () => log.push('release') }),

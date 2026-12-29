@@ -1,10 +1,11 @@
-// The support agent's graph: rules, sort, look up, policy, draft and check, ending in a reply, a
-// proposed action that waits for approval, or a person. It knows nothing about where it runs: the
-// model client, the shop, the clock and the checkpointer are passed in.
+// The support agent's graph: rules, sort, look up, policy, draft and check, ending in a reply or a
+// person. A proposed refund or cancellation pauses it for approval, and the change follows. It knows
+// nothing about where it runs: the model client, the shop, the clock and the checkpointer are passed in.
 //
 // One thread of the checkpointer is one ticket. Each step's change is saved as plain data.
-import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { Annotation, END, interrupt, START, StateGraph } from '@langchain/langgraph';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
+import type { Action, Changes } from '../changes.ts';
 import { ModelError } from '../model.ts';
 import type { ModelClient, ModelResult, Side } from '../model.ts';
 import { decide, dollars } from '../policy.ts';
@@ -14,6 +15,7 @@ import { checkReply } from './check.ts';
 import { lookUp, policyFact } from './facts.ts';
 import type { Category } from './facts.ts';
 import { CATEGORIES, CHECK_SCHEMA, SORT_SCHEMA, checkMessages, draftMessages, sortMessages } from './prompts.ts';
+import { declinedReply, doneLine, notAllowedReply, personReply } from './replies.ts';
 import { claimsDamage, findDanger, languageOf, orderIdIn } from './rules.ts';
 
 export const DRAFTS = 2;
@@ -24,7 +26,7 @@ export const HOLDING_REPLY = {
     es: 'Gracias por su mensaje. Una persona de nuestro equipo lo leerá y le responderá.',
 };
 
-export type StepName = 'rules' | 'sort' | 'lookup' | 'policy' | 'draft' | 'check' | 'handoff';
+export type StepName = 'rules' | 'sort' | 'lookup' | 'policy' | 'draft' | 'check' | 'change' | 'handoff';
 export type Outcome = 'replied' | 'needs_approval' | 'person';
 
 export interface Call {
@@ -54,9 +56,18 @@ export interface Sorted {
 }
 
 export interface Proposal {
-    action: Ask['kind'];
+    action: Action;
     orderId: string;
     amountCents: number;
+    // Why the policy allows it
+    reason: string;
+}
+
+// What the person who was asked says. It can't name an amount or an action: those are the proposal's.
+export interface Approval {
+    decision: 'approve' | 'decline';
+    // The reply as they rewrote it
+    reply?: string;
 }
 
 export interface GraphDependencies {
@@ -64,6 +75,8 @@ export interface GraphDependencies {
     shop: Shop;
     clock: Clock;
     checkpointer?: BaseCheckpointSaver;
+    // Where an approved change is written. Without it, none can be made.
+    changes?: Changes;
 }
 
 function value<T>(initial: T) {
@@ -85,6 +98,7 @@ const State = Annotation.Root({
     personReason: value<string | null>(null),
     outcome: value<Outcome | null>(null),
     proposal: value<Proposal | null>(null),
+    approval: value<Approval | null>(null),
     reply: value<string | null>(null),
     steps: Annotation<Step[]>({ reducer: (steps, more) => steps.concat(more), default: () => [] }),
 });
@@ -116,7 +130,7 @@ function toSorted(ticket: string, answer: unknown): Sorted {
     };
 }
 
-export function createSupportGraph({ model, shop, clock, checkpointer }: GraphDependencies) {
+export function createSupportGraph({ model, shop, clock, checkpointer, changes }: GraphDependencies) {
     function timer(name: StepName) {
         const started = clock();
         return (result: string, call: Call | null = null): Step[] => [
@@ -245,19 +259,88 @@ export function createSupportGraph({ model, shop, clock, checkpointer }: GraphDe
         const kind = actionFor(sorted!.category);
         const proposal: Proposal | null =
             kind && order && decision?.outcome === 'allowed'
-                ? { action: kind, orderId: order.id, amountCents: decision.amountCents }
+                ? { action: kind, orderId: order.id, amountCents: decision.amountCents, reason: decision.reason }
                 : null;
         const outcome: Outcome = proposal ? 'needs_approval' : 'replied';
         return { rejected: null, outcome, proposal, reply: draftText, steps: step('Passed', call) };
     }
 
-    function handoff({ language, personReason }: TicketState) {
+    // The pause. A step runs again from its start when it resumes, so nothing else belongs here.
+    function pause({ proposal }: TicketState) {
+        return { approval: interrupt<Proposal, Approval>(proposal!) };
+    }
+
+    // Why the policy, applied again, no longer allows the proposal, or null when it still does. The order
+    // is as the shop has it now, but with the dates the ticket was answered with, so that days that have
+    // passed count: the shop's own dates move with today.
+    async function disallowed({ ticket, order: seen }: TicketState, { action, orderId, amountCents }: Proposal) {
+        const order = await shop.findOrder(orderId);
+        if (!order) return { person: false, why: 'There is no such order.' };
+        const dated = {
+            ...order,
+            deliveredOn: order.deliveredOn && (seen?.deliveredOn ?? order.deliveredOn),
+            returnedOn: order.returnedOn && (seen?.returnedOn ?? order.returnedOn),
+        };
+        const ask: Ask = action === 'refund' ? { kind: action, damaged: claimsDamage(ticket) } : { kind: action };
+        const now = decide(dated, ask, clock());
+        if (now.outcome !== 'allowed') return { person: now.outcome === 'needs_person', why: now.reason };
+        if (now.amountCents !== amountCents) return { person: false, why: 'The amount is no longer the same.' };
+        return null;
+    }
+
+    // Carries out what was decided. It may run twice, and the second time changes nothing.
+    async function change(state: TicketState) {
+        const step = timer('change');
+        const { proposal, approval, language, facts, reply } = state;
+        const { action, orderId, amountCents } = proposal!;
+        if (approval!.decision !== 'approve') {
+            return {
+                outcome: 'replied' as const,
+                reply: declinedReply(language, proposal!),
+                steps: step('Declined. Nothing was changed.'),
+            };
+        }
+        if (!changes) throw new Error('There is nowhere to write the change');
+
+        // A change that this run has made is not put to the policy again, which would now refuse it
+        if (!(await changes.made(action))) {
+            let no = await disallowed(state, proposal!);
+            if (!no && !(await changes.make({ action, orderId, amountCents }))) {
+                no = { person: false, why: 'This order has already been changed.' };
+            }
+            if (no) {
+                const steps = step(`Approved, but not done. ${no.why}`);
+                if (no.person) return { personReason: no.why, reply: personReply(language, proposal!), steps };
+                return { outcome: 'replied' as const, reply: notAllowedReply(language, proposal!, no.why), steps };
+            }
+        }
+
+        // An edited reply goes through the check in code, as the draft did
+        const edited = approval!.reply;
+        const problem = edited === undefined ? null : checkReply(edited, facts, language);
+        const approved = edited === undefined || problem ? reply : edited;
+        const done =
+            action === 'refund'
+                ? `Refunded ${dollars(amountCents)} for order ${orderId}.`
+                : `Cancelled order ${orderId}, with ${dollars(amountCents)} paid back.`;
+        const note = problem ? ' The edit failed the check, so the draft was sent.' : '';
+        return {
+            outcome: 'replied' as const,
+            reply: `${approved}\n\n${doneLine(language, proposal!)}`,
+            steps: step(`Approved. ${done}${note}`),
+        };
+    }
+
+    function handoff({ language, personReason, approval }: TicketState) {
         const step = timer('handoff');
+        const steps = step(`Handed to a person. ${personReason}`);
+        // After an approval, the change's step has written the reply, and what was proposed stays
+        if (approval) return { outcome: 'person' as const, steps };
         return {
             outcome: 'person' as const,
             proposal: null,
             reply: language === 'es' ? HOLDING_REPLY.es : HOLDING_REPLY.en,
-            steps: step(`Handed to a person. ${personReason}`),
+            steps,
         };
     }
 
@@ -273,6 +356,8 @@ export function createSupportGraph({ model, shop, clock, checkpointer }: GraphDe
         .addNode('policy', policy)
         .addNode('draft', draft)
         .addNode('check', check)
+        .addNode('pause', pause)
+        .addNode('change', change)
         .addNode('handoff', handoff)
         .addEdge(START, 'rules')
         .addConditionalEdges('rules', orPerson('sort'), ['sort', 'handoff'])
@@ -282,9 +367,18 @@ export function createSupportGraph({ model, shop, clock, checkpointer }: GraphDe
         .addConditionalEdges('draft', orPerson('check'), ['check', 'handoff'])
         .addConditionalEdges(
             'check',
-            ({ personReason, outcome }: TicketState) => (personReason ? 'handoff' : outcome ? END : 'draft'),
-            ['draft', 'handoff', END],
+            ({ personReason, outcome }: TicketState) => {
+                if (personReason) return 'handoff';
+                if (outcome === 'needs_approval') return 'pause';
+                return outcome ? END : 'draft';
+            },
+            ['draft', 'handoff', 'pause', END],
         )
+        .addEdge('pause', 'change')
+        .addConditionalEdges('change', ({ personReason }: TicketState) => (personReason ? 'handoff' : END), [
+            'handoff',
+            END,
+        ])
         .addEdge('handoff', END)
         .compile({ checkpointer });
 }

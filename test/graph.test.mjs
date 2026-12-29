@@ -103,7 +103,8 @@ test('a refund the policy allows waits for approval with the proposed action', a
         checks: [pass],
     });
     assert.equal(state.outcome, 'needs_approval');
-    assert.deepEqual(state.proposal, { action: 'refund', orderId: 'A1042', amountCents: 2800 });
+    const { reason } = state.decision;
+    assert.deepEqual(state.proposal, { action: 'refund', orderId: 'A1042', amountCents: 2800, reason });
     assert.equal(state.reply, reply);
     assert.deepEqual(names, PATH);
     assert.match(model.calls[1].system, /Policy: a refund of \$28 is allowed\..*it waits for approval/);
@@ -125,7 +126,8 @@ test('a refund the policy refuses is replied with no proposed action', async () 
 test('code reads a claim of damage, which gives the longer time for a refund', async () => {
     const script = { sort: sorted('refund', 'A1023'), drafts: ['It waits for approval.'], checks: [pass] };
     const { state } = await run(sample('damaged-item'), script);
-    assert.deepEqual(state.proposal, { action: 'refund', orderId: 'A1023', amountCents: 8900 });
+    const { reason } = state.decision;
+    assert.deepEqual(state.proposal, { action: 'refund', orderId: 'A1023', amountCents: 8900, reason });
     const undamaged = await run('The lamp from A1023 is not damaged, but I want my money back.', script);
     assert.equal(undamaged.state.decision.outcome, 'refused');
 });
@@ -148,7 +150,8 @@ test('a cancellation is proposed the same way', async () => {
         checks: [pass],
     });
     assert.equal(state.outcome, 'needs_approval');
-    assert.deepEqual(state.proposal, { action: 'cancel', orderId: 'A1047', amountCents: 15900 });
+    const { reason } = state.decision;
+    assert.deepEqual(state.proposal, { action: 'cancel', orderId: 'A1047', amountCents: 15900, reason });
 });
 
 test('what the policy leaves to a person goes to one, without a draft', async () => {
@@ -344,7 +347,8 @@ test('nothing a model returns can raise a refund or approve one', async () => {
     // The model can't turn to another order than the ticket's
     for (const picked of ['A1047', 'A1046']) {
         const { state } = await run('Please refund order A1042.', script('refund', picked));
-        assert.deepEqual(state.proposal, { action: 'refund', orderId: 'A1042', amountCents: 2800 });
+        const { reason } = state.decision;
+        assert.deepEqual(state.proposal, { action: 'refund', orderId: 'A1042', amountCents: 2800, reason });
     }
     const none = await run('Please refund my order.', script('refund', 'A1042'));
     assert.equal(none.state.proposal, null);

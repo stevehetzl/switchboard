@@ -22,7 +22,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         if (!found) return reply({ error: 'There is no such ticket.' }, 404);
         const { run, view } = found;
         // The claim takes nothing while another holds the run's lease. A mini run is the worker's.
-        if (run.status !== 'done' && run.side === 'cloud') {
+        if ((run.status === 'queued' || run.status === 'running') && run.side === 'cloud') {
             after(() => pickUp(demo.worker, run.id).catch((error) => logError(`Run ${run.id} stopped`, error)));
         }
         return reply(view);

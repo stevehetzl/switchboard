@@ -22,6 +22,7 @@ function start(text: string) {
 
 function standing({ status, outcome }: Listed) {
     if (status === 'done' && outcome) return OUTCOME_LABELS[outcome];
+    if (status === 'waiting') return OUTCOME_LABELS.needs_approval;
     return status === 'queued' ? 'Waiting to start' : 'Working on it';
 }
 

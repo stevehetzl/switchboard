@@ -46,17 +46,22 @@ async function setup() {
     return { db, store, ticket, run, checkpointer, claim, go };
 }
 
-test('a claimed run is carried out and finished, with the run as the thread', async () => {
+test('a claimed run is carried out up to the approval, with the run as the thread', async () => {
     const { db, store, ticket, run, checkpointer, claim, go } = await setup();
     await go(await claim(), fakeModel());
     const done = await store.findRun(run.id);
-    assert.equal(done.status, 'done');
+    assert.equal(done.status, 'waiting');
     assert.equal(done.outcome, 'needs_approval');
     assert.equal(done.reply, REPLY);
-    assert.deepEqual(done.proposal, { action: 'refund', orderId: 'A1042', amountCents: 2800 });
+    const { reason } = done.proposal;
+    assert.deepEqual(done.proposal, { action: 'refund', orderId: 'A1042', amountCents: 2800, reason });
+    // It holds no lease, and no claim takes it
+    assert.deepEqual([done.leaseHolder, done.leaseUntil], [null, null]);
+    db.pass(86_400);
+    assert.equal(await claim(), undefined);
     assert.deepEqual(done.steps.map((step) => step.name), PATH);
     assert.deepEqual([done.tokensIn, done.tokensOut, done.costUsd], [30, 15, 0.003]);
-    assert.equal(db.tickets.get(ticket.id).status, 'closed');
+    assert.equal(db.tickets.get(ticket.id).status, 'open');
     assert.ok(await checkpointer.getTuple({ configurable: { thread_id: run.id } }));
 });
 
@@ -85,7 +90,7 @@ test('a run whose lease ended is claimed again and carries on from its last save
     await go(await claim(), model);
     assert.deepEqual(model.kinds, ['draft', 'check']);
     const done = await store.findRun(run.id);
-    assert.equal(done.status, 'done');
+    assert.equal(done.status, 'waiting');
     assert.deepEqual(done.steps.map((step) => step.name), PATH);
 });
 
@@ -122,11 +127,11 @@ test('a run stopped at any save carries on to the same end', async () => {
     assert.ok(stops > 5);
 });
 
-test('a run that reached its end but was not finished is finished without the model', async () => {
+test('a run that reached its pause but was not paused is paused without the model', async () => {
     const { db, store, run, claim, go } = await setup();
     const unfinished = {
         ...store,
-        finish: async () => {
+        pause: async () => {
             throw new Error('stopped');
         },
     };
@@ -136,6 +141,7 @@ test('a run that reached its end but was not finished is finished without the mo
     await go(await claim(), model);
     assert.deepEqual(model.kinds, []);
     assert.equal((await store.findRun(run.id)).reply, REPLY);
+    assert.equal((await store.findRun(run.id)).status, 'waiting');
 });
 
 test('a worker that lost its lease stops and leaves the run to the new one', async () => {
@@ -153,7 +159,7 @@ test('a worker that lost its lease stops and leaves the run to the new one', asy
     assert.equal(taken.status, 'running');
     assert.equal(taken.reply, null);
     await go(second, fakeModel());
-    assert.equal((await store.findRun(run.id)).status, 'done');
+    assert.equal((await store.findRun(run.id)).status, 'waiting');
 });
 
 test('the lease is renewed while the run goes on, and no longer after it', async () => {
