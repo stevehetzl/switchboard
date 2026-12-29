@@ -64,9 +64,11 @@ or the owner; a ticket is decided once (`POST /api/tickets/<id>/decision`).
 
 - Approving applies the policy again, to the dates the ticket was answered with. If it no longer
   allows the change, nothing is done and the reply says so.
-- The reply that is sent is the approved one, edited or not, with a line under it, written by code,
-  that says what was done. An edited reply has to pass the same check in code as a draft. A decline
-  gets a reply written by code.
+- The draft was written before the decision and says that the change waits for approval, so approving it
+  as it is sends a reply written by code that says what was done. A reply that the approver rewrote is
+  sent in their words, with such a line under it. It has to pass the same check in code as a draft, or
+  the reply by code is sent instead. A decline gets a reply written by code too. No model is asked after
+  the decision.
 - The shop's data is shared and stays as it is. A change is a row of `order_changes`, which only the
   lookups of its own ticket see.
 - The total time on the page leaves out the wait for the decision.

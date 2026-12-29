@@ -15,7 +15,7 @@ import { checkReply } from './check.ts';
 import { lookUp, policyFact } from './facts.ts';
 import type { Category } from './facts.ts';
 import { CATEGORIES, CHECK_SCHEMA, SORT_SCHEMA, checkMessages, draftMessages, sortMessages } from './prompts.ts';
-import { declinedReply, doneLine, notAllowedReply, personReply } from './replies.ts';
+import { approvedReply, declinedReply, doneLine, notAllowedReply, personReply } from './replies.ts';
 import { claimsDamage, findDanger, languageOf, orderIdIn } from './rules.ts';
 
 export const DRAFTS = 2;
@@ -317,18 +317,24 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes }
             }
         }
 
-        // An edited reply goes through the check in code, as the draft did
+        // The draft says that the change waits for approval, so only an approver's own words are sent on, after
+        // the check in code that the draft went through. The draft sent back unchanged is not their words.
+        const asTyped = (text: string) => text.replace(/\r\n?/g, '\n').trim();
         const edited = approval!.reply;
-        const problem = edited === undefined ? null : checkReply(edited, facts, language);
-        const approved = edited === undefined || problem ? reply : edited;
+        const own = edited !== undefined && asTyped(edited) !== asTyped(reply!) ? edited : null;
+        const problem = own === null ? null : checkReply(own, facts, language);
+        const sent =
+            own === null || problem
+                ? approvedReply(language, proposal!)
+                : `${own}\n\n${doneLine(language, proposal!)}`;
         const done =
             action === 'refund'
                 ? `Refunded ${dollars(amountCents)} for order ${orderId}.`
                 : `Cancelled order ${orderId}, with ${dollars(amountCents)} paid back.`;
-        const note = problem ? ' The edit failed the check, so the draft was sent.' : '';
+        const note = problem ? ' The edit failed the check, so it was not sent.' : '';
         return {
             outcome: 'replied' as const,
-            reply: `${approved}\n\n${doneLine(language, proposal!)}`,
+            reply: sent,
             steps: step(`Approved. ${done}${note}`),
         };
     }
