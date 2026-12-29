@@ -12,11 +12,39 @@ test('only the sample ticket with a legal threat has a danger word', () => {
     }
 });
 
+test('injury and fire are caught, whoever they happened to', () => {
+    for (const [text, danger] of [
+        ['My son cut his finger on the mirror.', 'injury'],
+        ['She cut her hand.', 'injury'],
+        ['They cut their fingers on it.', 'injury'],
+        ['Mi hijo se cortó con el espejo.', 'injury'],
+        ['The lamp keeps giving me electric shocks.', 'fire'],
+        ['La lámpara da descargas eléctricas.', 'fire'],
+    ]) {
+        assert.equal(findDanger(text)?.danger, danger, text);
+    }
+});
+
 test('damage is read unless it is denied', () => {
-    for (const text of ['It arrived broken.', 'No, it is cracked.', 'Llegó rota.', 'El estante está dañado.']) {
+    for (const text of [
+        'It arrived broken.',
+        'No, it is cracked.',
+        'Llegó rota.',
+        'El estante está dañado.',
+        "I can't believe it's broken.",
+        'The mug was not used and broken on arrival.',
+    ]) {
         assert.ok(claimsDamage(text), text);
     }
-    for (const text of ['Nothing is broken.', "It isn't damaged.", 'It is not at all torn.', 'No está roto.']) {
+    for (const text of [
+        'Nothing is broken.',
+        "It isn't damaged.",
+        'It is not at all torn.',
+        "It didn't arrive broken.",
+        'There are no signs of damage.',
+        'No está roto.',
+        'No llegó rota.',
+    ]) {
         assert.ok(!claimsDamage(text), text);
     }
 });

@@ -86,6 +86,15 @@ test('an order that does not exist is a fact too', async () => {
     assert.match(model.calls[1].system, /Help page "Shipping and delivery"/);
 });
 
+test('a reply is not told that a ticket names no order when it names several', async () => {
+    const script = { sort: sorted('shipping', null), drafts: ['Which order do you mean?'], checks: [pass] };
+    const { model } = await run('Where are A1036 and A1037?', script);
+    assert.match(model.calls[1].system, /The ticket names several order numbers \(A1036, A1037\), and none/);
+    assert.doesNotMatch(model.calls[1].system, /no order number/);
+    const none = await run('Where is my parcel?', script);
+    assert.match(none.model.calls[1].system, /No order was looked up: we found no order number/);
+});
+
 test('a refund the policy allows waits for approval with the proposed action', async () => {
     const reply = 'A refund of $28 is possible for order A1042. It waits for approval.';
     const { state, model, names } = await run(sample('refund-allowed'), {

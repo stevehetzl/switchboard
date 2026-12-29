@@ -1,9 +1,10 @@
 // The lines a reply is written from, all of them looked up or worked out by code. Nothing in them is
-// taken from the ticket but the order number it names.
+// taken from the ticket but the order numbers it names.
 import { dollars } from '../policy.ts';
 import type { Ask, Decision } from '../policy.ts';
 import { dateDaysAgo } from '../shop.ts';
 import type { Clock, HelpPage, Order, Product, Shop } from '../shop.ts';
+import { writtenOrderIds } from './rules.ts';
 
 export type Category = 'shipping' | 'refund' | 'cancel' | 'account' | 'product_question' | 'other';
 
@@ -80,7 +81,13 @@ export async function lookUp(shop: Shop, clock: Clock, subject: Subject) {
         found.push(`no order ${orderId}`);
         facts.push(`There is no order with the order number ${orderId}.`);
     } else {
-        facts.push('The ticket names no order number.');
+        // No order was picked, which does not mean that the ticket names none
+        const named = writtenOrderIds(ticket);
+        facts.push(
+            named.length > 1
+                ? `The ticket names several order numbers (${named.join(', ')}), and none of them was looked up.`
+                : 'No order was looked up: we found no order number of ours in the ticket.',
+        );
     }
     if (damaged) facts.push('The customer says that an item arrived damaged.');
 
