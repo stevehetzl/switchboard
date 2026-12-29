@@ -26,6 +26,25 @@ see each step (the side is `cloud` unless you say `mini`; the settings are under
 npm run ticket -- "Where is order A1036?" --side mini
 ```
 
+## Database
+
+One Postgres database holds the shop, the tickets, their runs and LangGraph's saved state. Set
+`DATABASE_URL` (in `.env.local`, which git ignores), then make it ready. This is safe to run again;
+it replaces the shop's rows with what `data/` says.
+
+```sh
+npm run db:setup
+```
+
+`lib/store.ts` holds the tickets and runs, and `lib/run.ts` carries out a run. A worker claims a run
+with a lease and renews it while it works. When a lease ends, the run can be claimed again and carries
+on from its last saved step, and the earlier worker can no longer write to it. To prove that on a real
+database, with a fake model (run by hand, not in CI):
+
+```sh
+node --env-file-if-exists=.env.local scripts/prove-resume.mjs
+```
+
 ## Models
 
 `lib/model.ts` calls OpenRouter for the cloud and Ollama for the mini. Its settings are environment
