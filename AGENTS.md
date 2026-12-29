@@ -50,6 +50,7 @@ Layout (folders that don't exist yet come with their issues):
   tests import these `.ts` files directly, so use only type syntax that can be erased (no enums), and
   import between them with the `.ts` extension.
 - `data/`: the made-up shop and the sample tickets.
+- `evals/`: the test tickets that `npm run eval` scores a model on, and its results (gitignored).
 - `db/schema.sql`: the database's schema, safe to run more than once.
 - `scripts/`: commands run by hand, and the worker.
 - `test/`: `node --test` tests, `*.test.mjs`.

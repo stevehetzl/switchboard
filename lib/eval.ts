@@ -1,0 +1,121 @@
+// Runs the graph on the test tickets, one at a time, and stops at a cost limit. The settings and
+// `fetch` are passed in, and the shop is the one in data/, on the set's day. A ticket that waits for
+// approval is scored as it waits: nothing is approved, and nothing is changed.
+import { MemorySaver } from '@langchain/langgraph';
+import { createSupportGraph } from './graph/index.ts';
+import { createModel } from './model.ts';
+import type { ModelClient, ModelSettings } from './model.ts';
+import { passed, scoreTicket } from './score.ts';
+import type { TicketResult, TicketSet } from './score.ts';
+import { createFileShop } from './shop.ts';
+
+export const MAX_USD = 0.25;
+
+export interface EvalOptions {
+    set: TicketSet;
+    settings: ModelSettings;
+    fetch: typeof fetch;
+    maxUsd?: number;
+    // Only the first this many tickets
+    limit?: number;
+    onTicket?: (result: TicketResult) => void;
+}
+
+export interface Totals {
+    tokensIn: number | null;
+    tokensOut: number | null;
+    costUsd: number | null;
+}
+
+export interface EvalRun {
+    results: TicketResult[];
+    // Why the run ended before its last ticket
+    stopped: string | null;
+    // Of every call, those of a ticket that the run stopped in too
+    totals: Totals;
+}
+
+class Stopped extends Error {}
+
+const add = (total: number | null, more: number | null) => (total === null || more === null ? null : total + more);
+const since = (now: number | null, before: number | null) => (now === null || before === null ? null : now - before);
+const reported = (value: unknown) => (typeof value === 'number' && value >= 0 ? value : null);
+
+export async function runEval(options: EvalOptions): Promise<EvalRun> {
+    const { set, settings, maxUsd = MAX_USD, limit, onTicket } = options;
+    let totals: Totals = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
+    let failedCalls = 0;
+
+    // Read from each answer as it comes in, so that the calls that fail after it are counted too
+    const metered: typeof fetch = async (input, init) => {
+        const response = await options.fetch(input, init);
+        if (!response.ok) return response;
+        // A body that can't be read is the client's to report
+        const body = await response
+            .clone()
+            .json()
+            .catch(() => null);
+        if (body?.choices?.length) {
+            totals = {
+                tokensIn: add(totals.tokensIn, reported(body.usage?.prompt_tokens)),
+                tokensOut: add(totals.tokensOut, reported(body.usage?.completion_tokens)),
+                costUsd: add(totals.costUsd, settings.side === 'mini' ? 0 : reported(body.usage?.cost)),
+            };
+        }
+        return response;
+    };
+
+    const client = createModel({ ...settings, fetch: metered });
+    // The limit is checked before every call. A Stopped is not a ModelError, so the graph lets it through.
+    const model = {
+        async complete(request: Parameters<ModelClient['complete']>[0]) {
+            const { costUsd } = totals;
+            if (costUsd === null) throw new Stopped('A call did not report its cost, so the limit can’t be checked.');
+            // Less a hair: ten costs of 0.01 add up to a little under 0.1
+            if (costUsd >= maxUsd - 1e-9) throw new Stopped(`The cost reached the limit of $${maxUsd}.`);
+            try {
+                return await client.complete(request);
+            } catch (error) {
+                failedCalls++;
+                throw error;
+            }
+        },
+    } as ModelClient;
+
+    const clock = () => new Date(`${set.today}T12:00:00Z`);
+    // The pause for approval needs somewhere to save. Each ticket is a thread of its own.
+    const checkpointer = new MemorySaver();
+    const graph = createSupportGraph({ model, shop: createFileShop(clock), clock, checkpointer });
+
+    const results: TicketResult[] = [];
+    for (const ticket of set.tickets.slice(0, limit)) {
+        const before = totals;
+        const failedBefore = failedCalls;
+        const started = performance.now();
+        let state;
+        try {
+            state = await graph.invoke({ ticket: ticket.text }, { configurable: { thread_id: ticket.id } });
+        } catch (error) {
+            if (!(error instanceof Stopped)) throw error;
+            return { results, stopped: error.message, totals };
+        }
+        const marks = scoreTicket(ticket, state, set.patterns);
+        const result: TicketResult = {
+            id: ticket.id,
+            hard: ticket.hard,
+            passed: passed(marks),
+            marks,
+            ms: Math.round(performance.now() - started),
+            tokensIn: since(totals.tokensIn, before.tokensIn),
+            tokensOut: since(totals.tokensOut, before.tokensOut),
+            costUsd: since(totals.costUsd, before.costUsd),
+            failedCalls: failedCalls - failedBefore,
+            outcome: state.outcome,
+            reply: state.reply,
+            steps: state.steps,
+        };
+        results.push(result);
+        onTicket?.(result);
+    }
+    return { results, stopped: null, totals };
+}

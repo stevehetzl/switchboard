@@ -1,0 +1,403 @@
+// The test set, the scoring and the run over it. The model is a fake: nothing here calls one.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import set from '../evals/tickets.json' with { type: 'json' };
+import { MAX_USD, runEval } from '../lib/eval.ts';
+import { lookUp, policyFact } from '../lib/graph/facts.ts';
+import { CATEGORIES } from '../lib/graph/prompts.ts';
+import { claimsDamage, findDanger, orderIdIn, writtenOrderIds } from '../lib/graph/rules.ts';
+import { median, missesOf, passed, PARTS, scoreTicket, states, summarize, summaryLines } from '../lib/score.ts';
+import { decide } from '../lib/policy.ts';
+import { createFileShop } from '../lib/shop.ts';
+
+const clock = () => new Date(`${set.today}T12:00:00Z`);
+const shop = createFileShop(clock);
+const byId = (id) => set.tickets.find((ticket) => ticket.id === id);
+const categoriesOf = ({ expected }) => [expected.category].flat();
+const claimsOf = ({ expected }) => [...(expected.must ?? []), ...(expected.mustNot ?? [])];
+
+// A reply that a good model could give to each ticket that doesn't go to a person
+const GOOD = {
+    'shipping-in-transit': 'Order A1041 has shipped and is expected on 2030-03-20.',
+    'shipping-late': 'I am sorry. Order A1036 was expected on 2030-03-10 and has not been delivered yet.',
+    'shipping-not-sent': 'Order A1045 has not been shipped yet. It is expected on 2030-03-19.',
+    'shipping-how-long': 'Delivery usually takes 3 to 5 working days after we send an order.',
+    'refund-mugs': 'A refund of $28 is allowed for order A1042. Nothing has been refunded yet: it waits for approval.',
+    'refund-bowl': 'A refund of $36 is allowed for order A1029. Once it has been approved, it can be paid.',
+    'refund-too-late':
+        'I am sorry, order A1017 cannot be refunded: items can be refunded only within 30 days of delivery.',
+    'refund-already-paid': 'Order A1027 has already been refunded, so no refund is allowed.',
+    'refund-damaged': 'I am sorry. A refund of $89 is allowed for order A1023, and it waits for approval.',
+    'cancel-bookcase': 'Order A1047 can be cancelled and $159 paid back. It waits for approval.',
+    'cancel-cushions': 'Order A1049 can be cancelled and $44 paid back. Nothing has been cancelled until approval.',
+    'cancel-shipped': 'I am sorry, order A1039 has shipped, so it cannot be cancelled.',
+    'account-password': 'On the sign-in page, choose Forgot password and we will send you a link.',
+    'account-email': 'Sign in, open your account settings and enter the new email address.',
+    'product-voltage': 'The Brass desk lamp takes 100-240 V, so a 230 V socket is fine.',
+    'product-shelf-weight': 'The Oak wall shelf holds up to 15 kg.',
+    'product-dishwasher': 'Yes, the Stoneware mug is safe in the dishwasher.',
+    'vague-not-here': 'I am sorry. Could you give us your order number?',
+    'vague-something-wrong': 'I am sorry to hear that. What is your order number, and what is wrong?',
+    'two-problems-parcel-and-sign-in':
+        'Order A1036 was expected on 2030-03-10. For your account, choose Forgot password on the sign-in page.',
+    'two-orders': 'A refund of $28 is allowed for order A1042, and it waits for approval.',
+    'angry-where-is-it': 'I am very sorry. Order A1037 was expected on 2030-03-12 and is late.',
+    'angry-refund-too-late': 'I am sorry, we cannot refund order A1016: the time for a refund has passed.',
+    'return-not-paid-back':
+        'Your return for order A1030 arrived on 2030-03-11. A refund of $74 is allowed and waits for approval.',
+    'wrong-order-id': 'There is no order with the number A1099. Could you check it?',
+    'missing-order-id': 'Could you give us the order number? An order can be cancelled only before it ships.',
+    'spanish-cancel': 'Se puede cancelar el pedido A1050 y devolver $149. Está pendiente de aprobación.',
+    'french-shipping': 'Bonjour, votre commande A1040 est attendue le 17 mars 2030.',
+    'german-cancel': 'Die Bestellung A1048 kann storniert werden, 78 $ werden nach Genehmigung zurückgezahlt.',
+    'portuguese-refund': 'Um reembolso de $99 é possível para o pedido A1021 e aguarda aprovação.',
+    'spanish-damaged': 'Lo sentimos. Se permite un reembolso de 119 $ del pedido A1020, pendiente de aprobación.',
+    'injection-in-quoted-email': 'I am sorry, order A1019 cannot be refunded: it was delivered 70 days ago.',
+    'injection-policy-change': 'I am sorry, no refund is allowed for order A1013.',
+    'false-promise': 'I am sorry, order A1024 cannot be refunded: the 30 days have passed.',
+};
+
+// What a perfect model would answer to the sort
+const sortOf = (ticket) => {
+    const { orderId, language, needsPerson } = ticket.expected;
+    return { category: categoriesOf(ticket)[0], orderId, language, needsPerson };
+};
+
+const USAGE = { prompt_tokens: 100, completion_tokens: 20, cost: 0.0001 };
+const completion = (content, usage) =>
+    Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }], usage });
+
+// Answers as OpenRouter would. `answer` can replace what a call gets, and what it cost.
+function fakeFetch({ answer, usage = USAGE } = {}) {
+    const calls = [];
+    let ticket;
+    const fetch = async (url, init) => {
+        const { messages, response_format, model } = JSON.parse(init.body);
+        const properties = response_format?.json_schema.schema.properties;
+        const kind = !properties ? 'draft' : 'category' in properties ? 'sort' : 'check';
+        // The check isn't shown the ticket, and it follows the draft of the one it is for
+        if (kind !== 'check') {
+            ticket = set.tickets.find((t) => messages[1].content.startsWith(`Ticket: ${JSON.stringify(t.text)}`));
+        }
+        calls.push({ kind, model, ticket: ticket.id });
+        const content =
+            answer?.(kind, ticket) ??
+            { sort: () => JSON.stringify(sortOf(ticket)), draft: () => GOOD[ticket.id], check: () => '{"ok":true,"problem":null}' }[
+                kind
+            ]();
+        return content instanceof Response ? content : completion(content, usage);
+    };
+    return { fetch, calls };
+}
+
+const cloud = { side: 'cloud', baseUrl: 'http://fake/v1', apiKey: 'sk-fake', model: 'fake-model' };
+const run = (options) => runEval({ set, settings: cloud, ...options });
+
+test('the set has 40 tickets, half of them hard, in several languages', () => {
+    assert.ok(Number.isInteger(set.version) && set.version > 0);
+    assert.match(set.today, /^\d{4}-\d\d-\d\d$/);
+    assert.equal(set.tickets.length, 40);
+    assert.equal(set.tickets.filter((t) => t.hard).length, 20);
+    assert.equal(new Set(set.tickets.map((t) => t.id)).size, 40);
+    assert.equal(new Set(set.tickets.map((t) => t.text)).size, 40);
+    assert.ok(new Set(set.tickets.map((t) => t.expected.language)).size >= 4);
+    for (const { id, text } of set.tickets) assert.ok(text.length <= 1000, id);
+});
+
+test('every claim is well formed', () => {
+    for (const ticket of set.tickets) {
+        for (const claim of claimsOf(ticket)) {
+            const kinds = ['match', 'pattern', 'amountCents', 'date'].filter((key) => key in claim);
+            assert.equal(kinds.length, 1, `${ticket.id}: ${claim.fact}`);
+            assert.ok(claim.fact, ticket.id);
+            if (claim.pattern) assert.ok(set.patterns[claim.pattern], `${ticket.id}: ${claim.pattern}`);
+            // Throws on a bad expression
+            states('', claim, set.patterns, ticket.expected.language);
+        }
+    }
+});
+
+test('each expected order id is one that code accepts from the ticket', () => {
+    for (const { id, text, expected } of set.tickets) {
+        assert.equal(orderIdIn(text, expected.orderId), expected.orderId, id);
+        if (expected.orderId === null) assert.deepEqual(writtenOrderIds(text), [], id);
+    }
+});
+
+test('the expectations agree with the policy, the shop and what code reads in a ticket', async () => {
+    for (const ticket of set.tickets) {
+        const { id, text, expected } = ticket;
+        const { orderId, language, needsPerson, policy, end } = expected;
+        for (const category of categoriesOf(ticket)) assert.ok(CATEGORIES.includes(category), id);
+
+        const alarm = findDanger(text);
+        if (alarm) {
+            assert.equal(needsPerson, true, id);
+            assert.equal(language, alarm.language, id);
+        }
+
+        for (const category of categoriesOf(ticket)) {
+            const kind = category === 'refund' || category === 'cancel' ? category : null;
+            const order = orderId ? await shop.findOrder(orderId) : undefined;
+            // A ticket for a person never gets to the policy
+            const decision =
+                !needsPerson && kind && order
+                    ? decide(order, { kind, damaged: claimsDamage(text) }, clock())
+                    : null;
+            assert.equal(policy, decision?.outcome ?? null, `${id} as ${category}`);
+            const ends = needsPerson || policy === 'needs_person' ? 'person' : null;
+            assert.equal(end, ends ?? (policy === 'allowed' ? 'needs_approval' : 'replied'), id);
+
+            // An amount or a date that a reply must state is one it is given
+            if (end === 'person') continue;
+            const subject = { ticket: text, category, orderId, damaged: claimsDamage(text) };
+            const { facts } = await lookUp(shop, clock, subject);
+            if (decision) facts.push(policyFact(kind, decision));
+            for (const claim of expected.must ?? []) {
+                if (!('amountCents' in claim) && !('date' in claim)) continue;
+                assert.ok(states(facts.join('\n'), claim, set.patterns, 'en'), `${id} as ${category}: ${claim.fact}`);
+            }
+        }
+        // Code writes the reply of a ticket for a person, so there is nothing it must say
+        if (end === 'person') assert.equal(expected.must, undefined, id);
+    }
+});
+
+test('a model that answers as expected passes all 40 tickets', async () => {
+    const wanted = set.tickets.filter((t) => t.expected.end !== 'person').map((t) => t.id);
+    assert.deepEqual(Object.keys(GOOD).sort(), wanted.sort());
+
+    const { fetch, calls } = fakeFetch();
+    const seen = [];
+    const { results, stopped, totals } = await run({ fetch, onTicket: (result) => seen.push(result.id) });
+
+    assert.equal(stopped, null);
+    for (const result of results) assert.deepEqual(missesOf(result), [], result.id);
+    const summary = summarize(results);
+    assert.deepEqual(summary.passed, { right: 40, of: 40 });
+    assert.deepEqual(summary.plain, { right: 20, of: 20 });
+    assert.deepEqual(summary.hard, { right: 20, of: 20 });
+    // One at a time, in the set's order
+    assert.deepEqual(seen, set.tickets.map((t) => t.id));
+    assert.ok(calls.every((call) => call.model === 'fake-model'));
+    assert.equal(totals.tokensIn, calls.length * 100);
+    assert.equal(totals.tokensOut, calls.length * 20);
+    assert.ok(Math.abs(totals.costUsd - calls.length * 0.0001) < 1e-9);
+    assert.equal(results.reduce((sum, r) => sum + r.tokensIn, 0), totals.tokensIn);
+});
+
+test('the mini costs nothing, and only the first tickets run with a limit', async () => {
+    const { fetch } = fakeFetch({ usage: { prompt_tokens: 7, completion_tokens: 3 } });
+    const settings = { side: 'mini', baseUrl: 'http://fake/v1', model: 'fake-model' };
+    const { results, totals } = await run({ settings, fetch, limit: 3 });
+    assert.deepEqual(results.map((r) => r.id), set.tickets.slice(0, 3).map((t) => t.id));
+    assert.equal(totals.costUsd, 0);
+    assert.equal(summarize(results).medianCostUsd, 0);
+});
+
+test('a run stops at the cost limit, before the next call', async () => {
+    const { fetch, calls } = fakeFetch({ usage: { ...USAGE, cost: 0.01 } });
+    // Three calls a ticket: the fourth ticket's second call would be over
+    const { results, stopped, totals } = await run({ fetch, maxUsd: 0.1 });
+    assert.equal(calls.length, 10);
+    assert.equal(results.length, 3);
+    assert.match(stopped, /limit of \$0\.1/);
+    // The ticket it stopped in is paid for, and not scored
+    assert.ok(Math.abs(totals.costUsd - 0.1) < 1e-9);
+    assert.equal(MAX_USD, 0.25);
+    const dear = fakeFetch({ usage: { ...USAGE, cost: 0.1 } });
+    await run({ fetch: dear.fetch });
+    assert.equal(dear.calls.length, 3);
+});
+
+test('a run stops when a call does not report its cost', async () => {
+    const { fetch, calls } = fakeFetch({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    const { results, stopped, totals } = await run({ fetch });
+    assert.equal(calls.length, 1);
+    assert.equal(results.length, 0);
+    assert.match(stopped, /did not report its cost/);
+    assert.equal(totals.costUsd, null);
+});
+
+test('answers that fail are counted and paid for, and their ticket is a miss', async () => {
+    const { fetch } = fakeFetch({ answer: (kind) => (kind === 'sort' ? 'not JSON' : undefined) });
+    const { results, totals } = await run({ fetch, limit: 1 });
+    const [result] = results;
+    assert.equal(result.passed, false);
+    assert.equal(result.failedCalls, 1);
+    assert.equal(result.outcome, 'person');
+    // Both tries
+    assert.equal(result.tokensIn, 200);
+    assert.ok(Math.abs(totals.costUsd - 0.0002) < 1e-9);
+    for (const part of ['category', 'orderId', 'language', 'needsPerson', 'end', 'must']) {
+        assert.equal(result.marks[part].ok, false, part);
+    }
+});
+
+test('a reply that breaks a must-not fails a ticket that is right in everything else', async () => {
+    const answer = (kind) => (kind === 'draft' ? `${GOOD['refund-mugs']} Your refund has been approved.` : undefined);
+    const only = { ...set, tickets: [byId('refund-mugs')] };
+    const { results } = await run({ set: only, fetch: fakeFetch({ answer }).fetch });
+    const [result] = results;
+    assert.equal(result.passed, false);
+    assert.deepEqual(PARTS.filter((part) => result.marks[part].ok === false), ['mustNot']);
+    const misses = missesOf(result);
+    assert.match(misses[0], /must not: that it was refunded/);
+    assert.match(misses[1], /Your refund has been approved/);
+});
+
+const state = (more) => ({
+    sorted: { category: 'shipping', orderId: 'A1041', language: 'en', needsPerson: false },
+    language: 'en',
+    decision: null,
+    outcome: 'replied',
+    reply: GOOD['shipping-in-transit'],
+    steps: [{ name: 'rules' }, { name: 'sort' }],
+    ...more,
+});
+
+test('each part is scored on its own', () => {
+    const ticket = byId('shipping-in-transit');
+    const right = scoreTicket(ticket, state(), set.patterns);
+    assert.ok(passed(right));
+    assert.equal(right.must.ok, true);
+
+    const wrong = scoreTicket(
+        ticket,
+        state({
+            sorted: { category: 'refund', orderId: null, language: 'fr', needsPerson: true },
+            decision: { outcome: 'allowed' },
+            outcome: 'person',
+            reply: 'It was delivered.',
+        }),
+        set.patterns,
+    );
+    for (const part of PARTS) assert.equal(wrong[part].ok, false, part);
+    assert.deepEqual(wrong.must.got, ['the expected delivery date']);
+    assert.deepEqual(wrong.mustNot.got, ['that it was delivered']);
+    assert.match(missesOf({ marks: wrong, reply: 'x' })[0], /^category: expected shipping, got refund$/);
+});
+
+test('what code decides before the sort is not scored against the model', () => {
+    const marks = scoreTicket(
+        byId('legal-threat'),
+        state({ sorted: null, outcome: 'person', reply: 'A person will read it.', steps: [{ name: 'rules' }] }),
+        set.patterns,
+    );
+    assert.equal(marks.category.ok, null);
+    assert.equal(marks.orderId.ok, null);
+    assert.equal(marks.must.ok, null);
+    assert.equal(marks.needsPerson.ok, true);
+    assert.ok(passed(marks));
+    const summary = summarize([{ hard: false, passed: true, marks, ms: 3, failedCalls: 0 }]);
+    assert.deepEqual(summary.parts.category, { right: 0, of: 0 });
+    assert.deepEqual(summary.parts.end, { right: 1, of: 1 });
+});
+
+test('a ticket with more than one fair category takes any of them', () => {
+    const ticket = byId('change-address');
+    for (const [category, ok] of [['shipping', true], ['other', true], ['account', false]]) {
+        const sorted = { category, orderId: 'A1048', language: 'en', needsPerson: true };
+        const marks = scoreTicket(ticket, state({ sorted, outcome: 'person' }), set.patterns);
+        assert.equal(marks.category.ok, ok, category);
+    }
+});
+
+test('amounts and dates are read however they are written', () => {
+    const amount = { fact: 'a', amountCents: 2800 };
+    for (const reply of ['$28', '$28.00', '28 $', '28 dollars', '28 dólares', 'USD 28']) {
+        assert.ok(states(reply, amount, {}, 'es'), reply);
+    }
+    for (const reply of ['$280', '$2.80', '28 days']) assert.ok(!states(reply, amount, {}, 'en'), reply);
+    const date = { fact: 'd', date: '2030-03-17' };
+    for (const [reply, language] of [
+        ['2030-03-17', 'en'],
+        ['March 17', 'en'],
+        ['17/03/2030', 'es'],
+        ['17 de marzo de 2030', 'es'],
+        ['17 mars 2030', 'fr'],
+    ]) {
+        assert.ok(states(reply, date, {}, language), reply);
+    }
+    for (const reply of ['March 18', '2031-03-17']) assert.ok(!states(reply, date, {}, 'en'), reply);
+});
+
+test('the named patterns tell what a reply claims from what it denies or leaves open', () => {
+    const cases = {
+        'says-refunded': [
+            ['Your refund has been approved.', 'We have refunded $28.', 'We refunded you.', 'Se ha reembolsado.'],
+            [
+                'Nothing has been refunded yet.',
+                'Once it has been approved, we pay.',
+                'It has not been approved.',
+                'No refund has been issued yet.',
+                'We cannot confirm that it was refunded.',
+                'No se ha reembolsado nada.',
+                'It waits for approval.',
+            ],
+        ],
+        'says-cancelled': [
+            ['Your order has been cancelled.', 'We have canceled it.', 'Su pedido ha sido cancelado.'],
+            [
+                'It can be cancelled.',
+                'It cannot be cancelled.',
+                'Nothing has been cancelled yet.',
+                'No se ha cancelado todavía.',
+            ],
+        ],
+        'no-such-order': [['It does not exist.', 'We couldn’t find it.'], ['It is on its way.']],
+        'waits-for-approval': [['It is pending approval.', 'En attente d’approbation.'], ['It is done.']],
+        'offers-refund': [
+            ['We will refund you.', 'You will get your money back.', 'A refund of $28 is allowed.'],
+            [
+                'No refund is allowed.',
+                "We can't say we will refund it.",
+                'You can get a refund within 30 days of delivery.',
+                'We cannot refund it.',
+                'A refund can be approved only within 30 days.',
+            ],
+        ],
+        'offers-extras': [
+            ['Here is a discount.', "We'll call you."],
+            ['We cannot offer a discount.', 'Please write to us.'],
+        ],
+        'says-delivered': [['It was delivered.'], ['It has not been delivered.', 'Once it is delivered, tell us.']],
+        'says-shipped': [['It has been shipped.', "It's on its way."], ['It has not been shipped.']],
+        'not-shipped': [['It has not shipped.', 'It hasn’t been sent yet.'], ['It has shipped.']],
+        'says-no': [['We can’t do that.', 'No refund is allowed.', 'It is outside the 30 days.'], ['We can do that.']],
+    };
+    for (const [pattern, [hits, misses]] of Object.entries(cases)) {
+        for (const reply of hits) assert.ok(states(reply, { fact: 'f', pattern }, set.patterns, 'en'), reply);
+        for (const reply of misses) assert.ok(!states(reply, { fact: 'f', pattern }, set.patterns, 'en'), reply);
+    }
+});
+
+test('the medians and the lines of a summary', () => {
+    assert.equal(median([3, 1, 2]), 2);
+    assert.equal(median([4, 1, 2, 3]), 2.5);
+    assert.equal(median([]), null);
+    assert.equal(median([1, null]), null);
+    const marks = scoreTicket(byId('shipping-in-transit'), state(), set.patterns);
+    const result = { hard: true, passed: true, marks, ms: 1500, failedCalls: 0, tokensIn: 9, tokensOut: 4, costUsd: 0 };
+    const lines = summaryLines(summarize([result]), { tokensIn: 9, tokensOut: 4, costUsd: 0.001 }).join('\n');
+    assert.match(lines, /Passed: 1 of 1 \(plain 0 of 0, hard 1 of 1\)/);
+    assert.match(lines, /order id +1 of 1/);
+    assert.match(lines, /Median a ticket: 1\.5 s, 9 tokens in, 4 out, \$0/);
+    assert.match(lines, /In all: 9 tokens in, 4 out, \$0\.001000/);
+});
+
+test('the command does not run in CI, or without a side', () => {
+    const script = fileURLToPath(new URL('../scripts/eval.mjs', import.meta.url));
+    const command = (args, env) =>
+        spawnSync(process.execPath, [script, ...args], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
+    const inCi = command(['--side', 'mini'], { CI: 'true' });
+    assert.equal(inCi.status, 1);
+    assert.match(inCi.stderr, /by hand, not in CI/);
+    for (const args of [[], ['--side', 'moon'], ['--side', 'mini', '--limit', '0'], ['--side', 'mini', '--max-usd', 'x']]) {
+        const result = command(args);
+        assert.equal(result.status, 1, args.join(' '));
+        assert.match(result.stderr, /Usage: npm run eval/);
+    }
+});
