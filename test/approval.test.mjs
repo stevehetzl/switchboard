@@ -43,7 +43,8 @@ async function setup(kind = 'refund', { language = 'en' } = {}) {
     const script = scripts[kind];
     const db = fakeStoreDatabase();
     const store = createStore(db);
-    const tickets = { store, secret: SECRET, model: 'cloud-model', auth: AUTH };
+    const models = { cloud: 'cloud-model', mini: 'mini-model' };
+    const tickets = { store, secret: SECRET, models, auth: AUTH };
     let now = Date.parse('2030-03-15T12:00:00Z');
     const clock = () => new Date(now);
     const shop = createFileShop(clock);

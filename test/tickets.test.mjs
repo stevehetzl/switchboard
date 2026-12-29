@@ -19,7 +19,8 @@ const REPLY = 'A refund of $28 is possible for order A1042. It waits for approva
 
 function setup() {
     const db = fakeStoreDatabase();
-    const tickets = { store: createStore(db), secret: SECRET, model: 'cloud-model' };
+    const models = { cloud: 'cloud-model', mini: 'mini-model' };
+    const tickets = { store: createStore(db), secret: SECRET, models };
     const send = (more) => sendTicket(tickets, { cookie: undefined, address: '192.0.2.1', text: TICKET, ...more });
     return { db, tickets, send };
 }
@@ -117,7 +118,8 @@ test('the site takes 100 tickets a day', async () => {
 test('the limits are counted in one transaction, behind a lock', async () => {
     const { db, send } = setup();
     await send();
-    const [begin, lock, count] = db.log;
+    // The switch is read before it
+    const [begin, lock, count] = db.log.slice(db.log.indexOf('begin'));
     assert.equal(begin, 'begin');
     assert.match(lock, /^select pg_advisory_xact_lock/);
     assert.match(count, /^select count/);
@@ -174,7 +176,7 @@ test('the browser is given only the fields of the view', async () => {
     const sent = await send();
     await pickUp(worker(tickets), sent.runId);
     const { view } = await findTicket(tickets, sent.cookie, sent.id);
-    const fields = 'costUsd outcome proposal reply side status steps text tokensIn tokensOut totalMs';
+    const fields = 'costUsd miniAway outcome proposal reply side status steps text tokensIn tokensOut totalMs';
     assert.deepEqual(Object.keys(view).sort(), fields.split(' '));
     for (const step of view.steps) assert.deepEqual(Object.keys(step), ['name', 'result', 'ms', 'call']);
     assert.equal(view.status, 'waiting');

@@ -21,7 +21,7 @@ function create(env: Env): Demo {
     return {
         store,
         secret: env.VISITOR_SECRET!.trim(),
-        model: settings.model,
+        models: { cloud: settings.model, mini: sideSettings('mini', env).model },
         auth: readAuthConfig(env),
         worker: {
             store,

@@ -3,6 +3,7 @@
 import type { Call, Outcome, Proposal, StepName } from './graph/index.ts';
 import type { Side } from './model.ts';
 import { dollars } from './policy.ts';
+import type { MiniState } from './switch.ts';
 
 export interface StepView {
     name: StepName;
@@ -15,6 +16,8 @@ export interface TicketView {
     text: string;
     side: Side;
     status: 'queued' | 'running' | 'waiting' | 'done';
+    // Set while the ticket waits for a mini that can't take it
+    miniAway: Extract<MiniState, 'offline' | 'not_ready'> | null;
     steps: StepView[];
     outcome: Outcome | null;
     reply: string | null;
@@ -37,6 +40,11 @@ export const STEP_LABELS: Record<StepName, string> = {
 };
 
 export const SIDE_LABELS: Record<Side, string> = { cloud: 'Cloud', mini: 'Mac mini' };
+
+export const MINI_AWAY_LABELS: Record<NonNullable<TicketView['miniAway']>, string> = {
+    offline: 'The Mac mini is offline. The ticket waits in line until it is back.',
+    not_ready: "The Mac mini isn't ready. The ticket waits in line until it is.",
+};
 
 export const OUTCOME_LABELS: Record<Outcome, string> = {
     replied: 'Replied',
@@ -96,7 +104,9 @@ export const duration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000)
 export const cost = (usd: number | null) =>
     usd === null ? 'cost not reported' : usd === 0 ? '$0' : `$${usd.toFixed(6)}`;
 
-export const tokens = (tokensIn: number | null, tokensOut: number | null) =>
+export const when = (date: Date) => `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+
+export const tokens =(tokensIn: number | null, tokensOut: number | null) =>
     `${tokensIn ?? '?'} tokens in, ${tokensOut ?? '?'} out`;
 
 export function proposalLine({ action, orderId, amountCents }: Proposal): string {

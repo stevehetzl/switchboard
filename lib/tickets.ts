@@ -11,39 +11,49 @@ import { carryOut, LEASE_SECONDS } from './run.ts';
 import type { Clock, Shop } from './shop.ts';
 import { readSession } from './session.ts';
 import type { Lease, Listed, Run, Store, Ticket } from './store.ts';
+import { chooseSide, miniState, readSettings } from './switch.ts';
 import { addressKey, newVisitor, readVisitor } from './visitor.ts';
 
 export interface Tickets {
     store: Store;
     // VISITOR_SECRET
     secret: string;
-    // The cloud model's name
-    model: string;
+    // Each side's model until the owner picks one
+    models: Record<Side, string>;
     // The owner's sign-in. Without it nobody is the owner.
     auth?: AuthConfig | null;
 }
 
 // Checked on the server for every request
-const isOwner = ({ auth }: Pick<Tickets, 'auth'>, session: string | undefined) => readSession(session, auth) !== null;
+export const isOwner = ({ auth }: Pick<Tickets, 'auth'>, session: string | undefined) => readSession(session, auth) !== null;
 
 export type Sent =
     // `cookie` is set for a visitor who had none that holds
     { status: 201; id: string; runId: string; cookie: string | undefined } | { status: 400 | 429; error: string };
+
+// The switch as it stands, with the database's time as its clock
+export async function currentSwitch({ store, models }: Pick<Tickets, 'store' | 'models'>) {
+    const { stored, checkIn, now } = await store.readSwitch();
+    return { settings: readSettings(stored, models), checkIn, clock: () => now };
+}
 
 // `cookie` is the visitor's and `session` the owner's
 export async function sendTicket(
     tickets: Tickets,
     { cookie, session, address, text }: { cookie?: string; session?: string; address: string; text: unknown },
 ): Promise<Sent> {
-    const { store, secret, model } = tickets;
+    const { store, secret } = tickets;
     const written = typeof text === 'string' ? text.replaceAll('\0', '').trim() : '';
     if (!written) return { status: 400, error: LIMIT_MESSAGES.empty };
     if (written.length > LIMITS.characters) return { status: 400, error: LIMIT_MESSAGES.characters };
 
     const known = readVisitor(cookie, secret);
     const made = known ? undefined : newVisitor(secret);
+    // The side and the model are settled here, and the run keeps them
+    const { settings, checkIn, clock } = await currentSwitch(tickets);
+    const side = chooseSide(settings, checkIn, clock);
     // The owner's ticket has a visitor id too, but there is no limit on how many the owner sends
-    const sending = { text: written, visitorId: known ?? made!.id, side: 'cloud' as const, model };
+    const sending = { text: written, visitorId: known ?? made!.id, side, model: settings[side].model };
     const added = isOwner(tickets, session)
         ? await store.addOwnerTicket(sending)
         : await store.addVisitorTicket({ ...sending, addressKey: addressKey(address, secret) }, LIMITS);
@@ -52,7 +62,7 @@ export async function sendTicket(
 }
 
 // Only the fields that are named here reach the browser
-function viewOf(ticket: Ticket, run: Run): TicketView {
+function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): TicketView {
     const { side, status, steps, outcome, reply, proposal, createdAt, finishedAt, pausedAt, decidedAt } = run;
     // The wait for a person is not the ticket's own time
     const waited = pausedAt && decidedAt ? decidedAt.getTime() - pausedAt.getTime() : 0;
@@ -60,6 +70,7 @@ function viewOf(ticket: Ticket, run: Run): TicketView {
         text: ticket.text,
         side,
         status,
+        miniAway,
         steps: steps.map(({ name, result, ms, call }) => ({ name, result, ms, call })),
         outcome,
         reply,
@@ -75,6 +86,15 @@ function viewOf(ticket: Ticket, run: Run): TicketView {
         tokensOut: run.tokensOut,
         costUsd: run.costUsd,
     };
+}
+
+// Why a run waits for the mini, if it does: offline, or not ready to start on it
+async function miniAwayFrom(store: Store, run: Run): Promise<TicketView['miniAway']> {
+    if (run.side !== 'mini' || (run.status !== 'queued' && run.status !== 'running')) return null;
+    const { checkIn, now } = await store.readSwitch();
+    const state = miniState(checkIn, () => now);
+    // A run that a worker is on doesn't wait for the worker to be ready
+    return state === 'offline' || (state === 'not_ready' && run.status === 'queued') ? state : null;
 }
 
 // The ticket with its latest run, for the visitor who sent it or for the owner. Undefined when there is
@@ -94,7 +114,7 @@ export async function findTicket(
     const own = ticket.visitorId === visitor;
     if (!own && !owner) return undefined;
     const run = (await store.ticketRuns(ticket.id)).at(-1);
-    return run && { view: viewOf(ticket, run), run, own };
+    return run && { view: viewOf(ticket, run, await miniAwayFrom(store, run)), run, own };
 }
 
 export type Decided = { status: 202; runId: string; side: Side } | { status: 400 | 404 | 409; error: string };
@@ -163,10 +183,11 @@ export interface Worker {
     checkpointer: (lease: Lease) => BaseCheckpointSaver;
 }
 
-// Claims the run, as any worker does, and carries it out. Nothing happens when the run is done or
-// another holds its lease, so it is safe to call for a run at any time.
+// Claims the run, as any worker does, and carries it out. Nothing happens when the run is done, another
+// holds its lease or it is the mini's, so it is safe to call for a run at any time.
 export async function pickUp(worker: Worker, runId: string): Promise<void> {
-    const claimed = await worker.store.claim({ runId, holder: 'web', leaseSeconds: LEASE_SECONDS });
+    const wanted = { runId, side: 'cloud' as const, holder: 'web', leaseSeconds: LEASE_SECONDS };
+    const claimed = await worker.store.claim(wanted);
     if (!claimed) return;
     const { store, shop, clock } = worker;
     await carryOut(claimed, {
