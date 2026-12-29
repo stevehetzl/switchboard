@@ -122,6 +122,20 @@ test('a NUL character, which Postgres refuses, is left out', async () => {
     assert.equal(run.steps[0].result, 'xy');
 });
 
+test('half of a surrogate pair, which Postgres refuses in JSON, is replaced', async () => {
+    const { store, runs } = await setup();
+    const { lease } = await claim(store, 'a');
+    const steps = [{ ...step('check'), result: 'x\ud83d' }];
+    await store.saveSteps(lease, steps);
+    assert.equal((await store.findRun(runs[0].id)).steps[0].result, 'x�');
+    const proposal = { action: 'refund', orderId: '\ude00y', amountCents: 1 };
+    await store.finish(lease, { ...result, steps, reply: 'A whole one 😀', proposal });
+    const run = await store.findRun(runs[0].id);
+    assert.equal(run.steps[0].result, 'x�');
+    assert.equal(run.proposal.orderId, '�y');
+    assert.equal(run.reply, 'A whole one 😀');
+});
+
 test('an id that is not one is not found, without asking the database', async () => {
     const { db, store } = await setup();
     const before = db.log.length;

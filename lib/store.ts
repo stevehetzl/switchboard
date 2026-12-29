@@ -93,8 +93,9 @@ const CLAIM = `update runs set status = 'running', started_at = coalesce(runs.st
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Postgres takes no NUL character, in text or in JSON, and a ticket or a model could hold one
-const clean = (text: string) => text.replaceAll('\0', '');
+// Postgres takes no NUL character, in text or in JSON, and no half of a surrogate pair in JSON. A ticket
+// or a model could hold either, and a step's result cut through an emoji ends in such a half.
+const clean = (text: string) => text.replaceAll('\0', '').toWellFormed();
 const json = (value: unknown) => JSON.stringify(value, (_, v) => (typeof v === 'string' ? clean(v) : v));
 
 // The sum over the steps' model calls. Null when a call didn't report the number.
