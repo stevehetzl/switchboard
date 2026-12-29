@@ -67,6 +67,16 @@ const SHARE = new RegExp(
 const MONEY_WORDS =
     /[$€£]|\b(dollars?|bucks|quid|cents|dolar(es)?|euros?|pounds?|pesos?|libras?|centavos?|centimos?|usd|eur|gbp)\b/;
 
+// A sum with no currency, as in "refund 20 for the lamp" or "20 of what I paid". Only for one item: of
+// several, a number may count them.
+const TENS = 'thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|trece|catorce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien';
+const BARE_SUM = new RegExp(
+    `\\b(refund(ing)?|return(ing)?|(send|give|pay)( me)?( back)?|money back|reimburse|reembols\\w*|devol\\w*|devuel\\w*|dinero)` +
+        '( (me|us|back|for|of|de|just|only|solo|solamente|about|around|maybe|up to|at least|unos|al menos))*' +
+        ` (?!(1|one|uno)\\b(?![.,]\\d))(\\d+([.,]\\d+)*|${NUMBER}|(a )?(${TENS}))\\b` +
+        `|\\b(?!1 )(\\d+([.,]\\d+)*|${TENS}) (out of|of|de) (the|my|that|what|los|mis|lo|;)`,
+);
+
 // Ways to ask for the order as a whole. "orderid" stands for an order number.
 const WHOLE = [
     // "refund order A1042", "money back for my order", "return the whole order"
@@ -213,7 +223,7 @@ function linesAskedFor(text: string, mentions: Mention[], order: Order): Set<Ord
     let tied = false;
     let end = 0;
     for (const mention of mentions) {
-        const joined: boolean = tied &&joinOf(text.slice(end, mention.start), order) !== null;
+        const joined: boolean = tied && joinOf(text.slice(end, mention.start), order) !== null;
         tied = joined || request.test(text.slice(0, mention.start));
         end = mention.end;
         if (tied) for (const line of mention.lines) named.add(line);
@@ -303,6 +313,7 @@ export function askedRefund(ticket: string, order: Order, language = 'en'): Aske
     }
 
     let asked = new Map(order.lines.map((line) => [line, line.quantity]));
+    if (units === 1 && BARE_SUM.test(text)) return unclear('It names a number that may be a smaller sum of money.');
     // With one item there is nothing to pick from, unless the ticket counts more of them
     if (units > 1) {
         const leftOut = new RegExp(`\\bnot (the|my) (${either([...own, ...others])})\\b`);
