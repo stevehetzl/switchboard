@@ -67,14 +67,17 @@ const SHARE = new RegExp(
 const MONEY_WORDS =
     /[$€£]|\b(dollars?|bucks|quid|cents|dolar(es)?|euros?|pounds?|pesos?|libras?|centavos?|centimos?|usd|eur|gbp)\b/;
 
-// A sum with no currency, as in "refund 20 for the lamp" or "20 of what I paid". Only for one item: of
-// several, a number may count them.
-const TENS = 'thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|trece|catorce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien';
+// A number that may be a sum with no currency: "refund 20 for the lamp", "can I get 20 back", "refund me
+// twelve". Read where one item was bought, once the numbers that are something else were taken out, so
+// any that is left will do. The small ones in words must follow the request: "my two cats" is no sum.
+const TENS =
+    'thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|trece|catorce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien';
 const BARE_SUM = new RegExp(
-    `\\b(refund(ing)?|return(ing)?|(send|give|pay)( me)?( back)?|money back|reimburse|reembols\\w*|devol\\w*|devuel\\w*|dinero)` +
-        '( (me|us|back|for|of|de|just|only|solo|solamente|about|around|maybe|up to|at least|unos|al menos))*' +
-        ` (?!(1|one|uno)\\b(?![.,]\\d))(\\d+([.,]\\d+)*|${NUMBER}|(a )?(${TENS}))\\b` +
-        `|\\b(?!1 )(\\d+([.,]\\d+)*|${TENS}) (out of|of|de) (the|my|that|what|los|mis|lo|;)`,
+    `\\b(?!1\\b(?![.,]\\d))\\d+([.,]\\d+)*\\b|\\b(${TENS})\\b` +
+        '|\\b(refund(ing)?|return(ing)?|back|reimburse|reembols\\w*|devol\\w*|devuel\\w*|dinero)' +
+        '( (me|us|for|of|de|just|only|solo|solamente|about|around|maybe|up to|at least|unos|al menos))*' +
+        ` (?!(one|uno)\\b)(${Object.keys(NUMBER_WORDS).join('|')})\\b` +
+        `|\\b(?!(one|uno)\\b)(${Object.keys(NUMBER_WORDS).join('|')}) (back|off|refund|de (reembolso|vuelta))\\b`,
 );
 
 // Ways to ask for the order as a whole. "orderid" stands for an order number.
