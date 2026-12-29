@@ -54,13 +54,16 @@ export default function Decision({ id, view, onSettled }: { id: string; view: Ti
             {edit === null ? (
                 <>
                     <h3>Draft reply</h3>
-                    <p className="plain">{view.reply}</p>
+                    <p className="plain" lang={progress.replyLang(view)}>
+                        {view.reply}
+                    </p>
                 </>
             ) : (
                 <>
                     <label htmlFor="reply">Your reply</label>
                     <textarea
                         id="reply"
+                        lang={progress.replyLang(view)}
                         rows={8}
                         maxLength={LIMITS.replyCharacters}
                         value={edit}

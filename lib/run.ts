@@ -64,10 +64,8 @@ export async function carryOut({ run, text, lease }: Claimed, dependencies: RunD
         const last = await graph.getState(config);
         const state = last.values as TicketState;
         const { steps, outcome, reply, proposal, facts, language } = state;
-        const ending = { steps, outcome, reply, proposal };
-        const written = isPaused(last)
-            ? await store.pause(lease, { ...ending, review: { facts, language } })
-            : await store.finish(lease, ending);
+        const ending = { steps, outcome, reply, proposal, review: { facts, language } };
+        const written = isPaused(last) ? await store.pause(lease, ending) : await store.finish(lease, ending);
         if (!written) throw new LeaseLost(run.id);
         return state;
     } finally {

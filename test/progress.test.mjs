@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DRAFTS } from '../lib/graph/index.ts';
-import { cost, duration, news, pathOf, proposalLine, tokens } from '../lib/progress.ts';
+import { cost, duration, news, pathOf, proposalLine, replyLang, tokens } from '../lib/progress.ts';
 
 const step = (name, result = 'ok') => ({ name, result, ms: 1, call: null });
 const drawn = (status, ...steps) => pathOf({ status, steps }).map((node) => `${node.name}:${node.state}`);
@@ -51,10 +51,10 @@ test('the handoff is drawn last, after the steps it passed by', () => {
 test('a screen reader is told each step that finished, and the reply', () => {
     const before = { status: 'running', steps: [step('rules')], reply: null };
     const sorted = { ...before, steps: [step('rules'), step('sort', 'refund')] };
-    assert.deepEqual(news(before, sorted), ['Sort finished: refund']);
+    assert.deepEqual(news(before, sorted), [{ text: 'Sort finished: refund' }]);
     assert.deepEqual(news(sorted, sorted), []);
     const done = { ...sorted, status: 'done', reply: 'Hello' };
-    assert.deepEqual(news(sorted, done), ['The reply has arrived: Hello']);
+    assert.deepEqual(news(sorted, done), [{ text: 'The reply has arrived:', reply: 'Hello', lang: undefined }]);
     assert.deepEqual(news(done, done), []);
 });
 
@@ -75,8 +75,19 @@ test('a ticket with a proposed action has the approval on its path', () => {
 test('a screen reader is told that a ticket waits, with the draft', () => {
     const before = { status: 'running', steps: [], reply: null };
     const waiting = { status: 'waiting', steps: [], reply: 'Hello' };
-    assert.deepEqual(news(before, waiting), ['The ticket waits for approval. The draft reply: Hello']);
+    const line = { text: 'The ticket waits for approval. The draft reply:', reply: 'Hello', lang: undefined };
+    assert.deepEqual(news(before, waiting), [line]);
     assert.deepEqual(news(waiting, waiting), []);
+});
+
+test("a Spanish ticket's reply is read out as Spanish, as a draft and when it has arrived", () => {
+    const before = { status: 'running', steps: [], reply: null };
+    for (const status of ['waiting', 'done']) {
+        const [line] = news(before, { status, steps: [], reply: 'Hola', language: 'es' });
+        assert.deepEqual([line.reply, line.lang], ['Hola', 'es']);
+    }
+    // Code would write to this ticket in English, so its reply isn't marked
+    assert.equal(replyLang({ language: 'fr' }), undefined);
 });
 
 test('times, tokens, costs and proposals are written out', () => {

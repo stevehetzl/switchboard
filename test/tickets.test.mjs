@@ -176,12 +176,22 @@ test('the browser is given only the fields of the view', async () => {
     const sent = await send();
     await pickUp(worker(tickets), sent.runId);
     const { view } = await findTicket(tickets, sent.cookie, sent.id);
-    const fields = 'costUsd miniAway outcome proposal reply side status steps text tokensIn tokensOut totalMs';
+    const fields = 'costUsd language miniAway outcome proposal reply side status steps text tokensIn tokensOut totalMs';
     assert.deepEqual(Object.keys(view).sort(), fields.split(' '));
     for (const step of view.steps) assert.deepEqual(Object.keys(step), ['name', 'result', 'ms', 'call']);
     assert.equal(view.status, 'waiting');
     assert.equal(view.reply, REPLY);
     assert.deepEqual([view.tokensIn, view.tokensOut, view.costUsd], [30, 15, 0.003]);
+});
+
+test("the view has the ticket's language, before the run and from the run once it has ended", async () => {
+    const { tickets, send } = setup();
+    const sent = await send({ text: '¿Dónde está mi pedido?' });
+    const language = async () => (await findTicket(tickets, sent.cookie, sent.id)).view.language;
+    assert.equal(await language(), 'es');
+    // The sort's answer here is English, to tell the run's language from what code reads in the text
+    await pickUp(worker(tickets), sent.runId);
+    assert.equal(await language(), 'en');
 });
 
 const AUTH = { sessionSecret: 's'.repeat(32), ownerId: 1001 };
