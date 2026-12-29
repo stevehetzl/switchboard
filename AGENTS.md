@@ -40,6 +40,9 @@ Chosen while building, and not yet confirmed by the owner:
 - **The switch's panel is public**, with each side's tickets and spend for the day. Only the controls are
   the owner's.
 - **A day on the panel** starts at midnight UTC.
+- **A run is given up** after 5 claims that didn't finish it: it ends as failed, with a reply that says
+  a person will read the ticket. A pause for approval starts the count again, and a claim given back on
+  purpose doesn't count. Given up before a decision, its tokens and cost show as not reported.
 - **Tokens and cost that aren't known** show as not reported, for the call and for its run, never as
   a smaller total. A request with no count back is taken to have used none only when it was refused with
   a 4xx (not a 408) or never connected. On the mini the cost is $0 all the same.

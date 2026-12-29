@@ -27,7 +27,8 @@ export const HOLDING_REPLY = {
 };
 
 export type StepName = 'rules' | 'sort' | 'lookup' | 'policy' | 'draft' | 'check' | 'change' | 'handoff';
-export type Outcome = 'replied' | 'needs_approval' | 'person';
+// 'failed' is not the graph's: the store gives it to a run that it gives up on
+export type Outcome = 'replied' | 'needs_approval' | 'person' | 'failed';
 
 export interface Call {
     side: Side;

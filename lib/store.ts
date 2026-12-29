@@ -1,11 +1,14 @@
 // Tickets and their runs. A run is one try at a ticket by the graph, and the queue of work is the runs
 // that are not done. Whoever works on a run holds a lease on it: claiming gives one, it ends unless it
 // is renewed, and every write of a worker is refused once it no longer holds it. All times are the
-// database's, so that two machines with different clocks agree on when a lease ends.
+// database's, so that two machines with different clocks agree on when a lease ends. A run that is
+// claimed again and again without finishing is given up.
 import type { Action, Change } from './changes.ts';
 import { transaction } from './db.ts';
 import type { Database, Queryable } from './db.ts';
+import { HOLDING_REPLY } from './graph/index.ts';
 import type { Approval, Outcome, Proposal, Step } from './graph/index.ts';
+import { languageOf } from './graph/rules.ts';
 import type { Side } from './model.ts';
 import { readCheckIn } from './switch.ts';
 import type { CheckIn } from './switch.ts';
@@ -115,6 +118,10 @@ export interface Listed {
     outcome: Outcome | null;
 }
 
+// How often a run is carried out before it is given up: the next claim ends it as failed. A pause starts
+// the count again, and a claim that is given back doesn't count.
+export const MAX_CLAIMS = 5;
+
 export class LeaseLost extends Error {
     constructor(runId: string) {
         super(`The lease on run ${runId} is lost`);
@@ -136,7 +143,8 @@ const HELD = `id = $1 and lease_token = $2 and status = 'running' and lease_unti
 
 // One statement, so that two workers never take the same run: the second skips the locked row
 const CLAIM = `update runs set status = 'running', started_at = coalesce(runs.started_at, now()),
-        lease_holder = $1, lease_token = gen_random_uuid(), lease_until = now() + make_interval(secs => $2)
+        lease_holder = $1, lease_token = gen_random_uuid(), lease_until = now() + make_interval(secs => $2),
+        claims = runs.claims + 1
     from tickets
     where tickets.id = runs.ticket_id and runs.id = (
         select id from runs
@@ -146,7 +154,7 @@ const CLAIM = `update runs set status = 'running', started_at = coalesce(runs.st
         limit 1
         for update skip locked
     )
-    returning ${RUN}, runs.lease_token as "token", tickets.text`;
+    returning ${RUN}, runs.lease_token as "token", runs.claims, tickets.text`;
 
 // The tickets that visitors sent in the last day, and of those the ones from one address in the last hour
 const SENT = `select count(*)::int as "day",
@@ -212,12 +220,18 @@ function total(steps: Step[], key: 'tokensIn' | 'tokensOut' | 'costUsd'): number
     return sum;
 }
 
-const progress = (steps: Step[]) => [
-    json(steps),
-    total(steps, 'tokensIn'),
-    total(steps, 'tokensOut'),
-    total(steps, 'costUsd'),
-];
+type Used = Pick<Run, 'tokensIn' | 'tokensOut' | 'costUsd'>;
+
+const usedBy = (steps: Step[]): Used => ({
+    tokensIn: total(steps, 'tokensIn'),
+    tokensOut: total(steps, 'tokensOut'),
+    costUsd: total(steps, 'costUsd'),
+});
+
+const progress = (steps: Step[]) => {
+    const { tokensIn, tokensOut, costUsd } = usedBy(steps);
+    return [json(steps), tokensIn, tokensOut, costUsd];
+};
 
 // Keeps the run from being claimed until the transaction ends, so that what it writes is written by
 // the worker that holds the run
@@ -244,8 +258,75 @@ async function addSent(
     return { ticket: tickets[0], run: runs[0] };
 }
 
+// Ends the run and its lease, and closes the ticket if this was its last open run. False, with nothing
+// written, when the lease is lost.
+async function end(
+    db: Database,
+    lease: Lease,
+    { steps, outcome, reply, proposal, review }: Ending,
+    used: Used,
+): Promise<boolean> {
+    return transaction(db, async (connection) => {
+        // Locked first, so that of two runs ending at once the second sees the first as done
+        await connection.query('select id from tickets where id = (select ticket_id from runs where id = $1) for update', [
+            lease.runId,
+        ]);
+        const { rows } = await connection.query<{ ticketId: string }>(
+            `update runs set status = 'done', finished_at = now(), steps = $3, tokens_in = $4,
+                tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9, review = $10,
+                lease_holder = null, lease_token = null, lease_until = null
+            where ${HELD} returning ticket_id as "ticketId"`,
+            [
+                lease.runId,
+                lease.token,
+                json(steps),
+                used.tokensIn,
+                used.tokensOut,
+                used.costUsd,
+                outcome,
+                reply === null ? null : clean(reply),
+                proposal === null ? null : json(proposal),
+                json(review),
+            ],
+        );
+        if (!rows[0]) return false;
+        await connection.query(
+            `update tickets set status = 'closed'
+            where id = $1 and not exists (select 1 from runs where ticket_id = $1 and status <> 'done')`,
+            [rows[0].ticketId],
+        );
+        return true;
+    });
+}
+
 export function createStore(db: Database) {
-    return {
+    // Ends a run as failed instead of carrying it out once more. The reason is written here and quotes no
+    // error, so it can't hold a key or a connection string.
+    async function giveUp(lease: Lease, run: Run, text: string): Promise<void> {
+        const { side, steps, proposal, approval, review } = run;
+        const changed = approval && proposal && (await store.hasChange(run.id, proposal.action));
+        const reason =
+            `Gave up after ${MAX_CLAIMS} tries that did not finish. A person handles this.` +
+            (changed ? ' The approved change to the order was made.' : '');
+        const step: Step = { name: 'handoff', result: reason, at: new Date().toISOString(), ms: 0, call: null };
+        const language = review?.language ?? languageOf(text);
+        const reply = language === 'es' ? HOLDING_REPLY.es : HOLDING_REPLY.en;
+        // A try that stopped partway may have asked a model and saved nothing of it, so what was used is
+        // not known. After a decision no model is asked, and the saved totals stand.
+        const used: Used = approval
+            ? run
+            : { tokensIn: null, tokensOut: null, costUsd: side === 'mini' ? 0 : null };
+        const ending: Ending = {
+            steps: [...steps, step],
+            outcome: 'failed',
+            reply,
+            proposal,
+            review: { facts: review?.facts ?? [], language },
+        };
+        await end(db, lease, ending, used);
+    }
+
+    const store = {
         async createTicket({ text, visitorId }: { text: string; visitorId: string }): Promise<Ticket> {
             const { rows } = await db.query<Ticket>(
                 `insert into tickets (text, visitor_id) values ($1, $2) returning ${TICKET}`,
@@ -331,17 +412,34 @@ export function createStore(db: Database) {
             return (await db.query<Run>(sql, [ticketId])).rows;
         },
 
-        // Takes a run that is queued, or whose lease ended. Undefined when there is none to take.
+        // Takes a run that is queued, or whose lease ended. Undefined when there is none to take. A run that
+        // was claimed too often is ended as failed on the way, and the next one is taken.
         async claim(wanted: Claim): Promise<Claimed | undefined> {
-            const { rows } = await db.query<Run & { token: string; text: string }>(CLAIM, [
-                wanted.holder,
-                wanted.leaseSeconds,
-                wanted.side ?? null,
-                wanted.runId ?? null,
-            ]);
-            if (!rows[0]) return undefined;
-            const { token, text, ...run } = rows[0];
-            return { run, text, lease: { runId: run.id, token } };
+            for (;;) {
+                const { rows } = await db.query<Run & { token: string; claims: number; text: string }>(CLAIM, [
+                    wanted.holder,
+                    wanted.leaseSeconds,
+                    wanted.side ?? null,
+                    wanted.runId ?? null,
+                ]);
+                if (!rows[0]) return undefined;
+                const { token, claims, text, ...run } = rows[0];
+                const lease = { runId: run.id, token };
+                if (claims <= MAX_CLAIMS) return { run, text, lease };
+                await giveUp(lease, run, text);
+            }
+        },
+
+        // Gives a claim back on purpose, as a worker that is stopping does: the run goes back in the queue
+        // and the claim doesn't count. False, with nothing written, when the lease is lost.
+        async release(lease: Lease): Promise<boolean> {
+            const { rows } = await db.query(
+                `update runs set status = 'queued', claims = claims - 1,
+                    lease_holder = null, lease_token = null, lease_until = null
+                where ${HELD} returning id`,
+                [lease.runId, lease.token],
+            );
+            return rows.length > 0;
         },
 
         // False when the lease is lost, also when it ended and nobody has claimed the run since
@@ -363,13 +461,13 @@ export function createStore(db: Database) {
             return rows.length > 0;
         },
 
-        // Gives up the lease and leaves the run waiting for approval, with the draft as its reply. False,
-        // with nothing written, when the lease is lost.
+        // Ends the lease and leaves the run waiting for approval, with the draft as its reply. False, with
+        // nothing written, when the lease is lost.
         async pause(lease: Lease, { steps, outcome, reply, proposal, review }: Ending): Promise<boolean> {
             const { rows } = await db.query(
                 `update runs set status = 'waiting', paused_at = now(), steps = $3, tokens_in = $4,
                     tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9, review = $10,
-                    lease_holder = null, lease_token = null, lease_until = null
+                    claims = 0, lease_holder = null, lease_token = null, lease_until = null
                 where ${HELD} returning id`,
                 [
                     lease.runId,
@@ -417,38 +515,11 @@ export function createStore(db: Database) {
 
         // Ends the run and its lease, and closes the ticket if this was its last open run. False, with
         // nothing written, when the lease is lost.
-        async finish(lease: Lease, { steps, outcome, reply, proposal, review }: Ending): Promise<boolean> {
-            return transaction(db, async (connection) => {
-                // Locked first, so that of two runs ending at once the second sees the first as done
-                await connection.query(
-                    'select id from tickets where id = (select ticket_id from runs where id = $1) for update',
-                    [lease.runId],
-                );
-                const { rows } = await connection.query<{ ticketId: string }>(
-                    `update runs set status = 'done', finished_at = now(), steps = $3, tokens_in = $4,
-                        tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9, review = $10,
-                        lease_holder = null, lease_token = null, lease_until = null
-                    where ${HELD} returning ticket_id as "ticketId"`,
-                    [
-                        lease.runId,
-                        lease.token,
-                        ...progress(steps),
-                        outcome,
-                        reply === null ? null : clean(reply),
-                        proposal === null ? null : json(proposal),
-                        json(review),
-                    ],
-                );
-                if (!rows[0]) return false;
-                await connection.query(
-                    `update tickets set status = 'closed'
-                    where id = $1 and not exists (select 1 from runs where ticket_id = $1 and status <> 'done')`,
-                    [rows[0].ticketId],
-                );
-                return true;
-            });
+        async finish(lease: Lease, ending: Ending): Promise<boolean> {
+            return end(db, lease, ending, usedBy(ending.steps));
         },
     };
+    return store;
 }
 
 export type Store = ReturnType<typeof createStore>;
