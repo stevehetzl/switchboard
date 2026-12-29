@@ -25,10 +25,11 @@ export function fakeStoreDatabase() {
         return run;
     }
 
-    // As the database gives a run back: a copy, without the token
+    // As the database gives a run back: a copy, without the token and the count of claims
     const shown = (run) => {
         const copy = structuredClone(run);
         delete copy.token;
+        delete copy.claims;
         // The lease's end is a time, as from the database
         if (copy.leaseUntil !== null) copy.leaseUntil = new Date(copy.leaseUntil * 1000);
         return copy;
@@ -44,7 +45,7 @@ export function fakeStoreDatabase() {
         const run = { id: newId(), ticketId, side, model, status: 'queued', steps: [], createdAt: now() };
         Object.assign(run, { tokensIn: null, tokensOut: null, costUsd: null, outcome: null, reply: null });
         Object.assign(run, { proposal: null, finishedAt: null, leaseHolder: null, leaseUntil: null, token: null });
-        Object.assign(run, { review: null, approval: null, pausedAt: null, decidedAt: null });
+        Object.assign(run, { review: null, approval: null, pausedAt: null, decidedAt: null, claims: 0 });
         runs.set(run.id, run);
         return shown(run);
     }
@@ -143,7 +144,8 @@ export function fakeStoreDatabase() {
             if (!run) return [];
             Object.assign(run, { status: 'running', leaseHolder: holder, token: newId() });
             run.leaseUntil = seconds + leaseSeconds;
-            return [{ ...shown(run), token: run.token, text: tickets.get(run.ticketId).text }];
+            if (sql.includes('claims = runs.claims + 1')) run.claims++;
+            return [{ ...shown(run), token: run.token, claims: run.claims, text: tickets.get(run.ticketId).text }];
         }
         if (sql.startsWith('update runs set lease_until')) {
             const run = held(sql, values);
@@ -174,7 +176,15 @@ export function fakeStoreDatabase() {
             const [outcome, reply, proposal, review] = values.slice(6);
             Object.assign(run, { status: 'waiting', outcome, reply, pausedAt: now() });
             Object.assign(run, { proposal: proposal && JSON.parse(proposal), review: JSON.parse(review) });
+            if (sql.includes('claims = 0')) run.claims = 0;
             Object.assign(run, { leaseHolder: null, leaseUntil: null, token: null });
+            return [{ id: run.id }];
+        }
+        if (sql.startsWith("update runs set status = 'queued', claims = claims - 1")) {
+            const run = held(sql, values);
+            if (!run) return [];
+            run.claims--;
+            Object.assign(run, { status: 'queued', leaseHolder: null, leaseUntil: null, token: null });
             return [{ id: run.id }];
         }
         if (sql.startsWith("update runs set status = 'queued'")) {

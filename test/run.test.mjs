@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemorySaver } from '@langchain/langgraph';
+import { HOLDING_REPLY } from '../lib/graph/index.ts';
 import { CHECK_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
 import { createModel, sideSettings } from '../lib/model.ts';
 import { carryOut } from '../lib/run.ts';
 import { createFileShop } from '../lib/shop.ts';
-import { createStore, LeaseLost } from '../lib/store.ts';
+import { createStore, LeaseLost, MAX_CLAIMS } from '../lib/store.ts';
 import { fakeStoreDatabase } from './fake-store-database.mjs';
 
 const clock = () => new Date('2030-03-15T12:00:00Z');
@@ -205,4 +206,78 @@ test('a run whose model call failed counts what its answers used, or says it is 
         assert.equal(step.name, failedAt);
         assert.equal(step.call.model, settings.model);
     }
+});
+
+// Not a model's error, so it stops the run, and it holds what must never be shown
+const failsAtDraft = () =>
+    fakeModel((kind) => {
+        if (kind === 'draft') throw new Error('a bug with postgresql://owner:s3cret@db.example.invalid');
+    });
+
+test('a run that fails every time it is claimed is ended as failed', async () => {
+    const { db, store, ticket, run, claim, go } = await setup();
+    for (let tries = 0; tries < MAX_CLAIMS; tries++) {
+        await assert.rejects(go(await claim(), failsAtDraft()), /a bug/);
+        db.pass(61);
+    }
+    assert.equal((await store.findRun(run.id)).status, 'running');
+
+    assert.equal(await claim(), undefined);
+    const done = await store.findRun(run.id);
+    assert.deepEqual([done.status, done.outcome, done.reply], ['done', 'failed', HOLDING_REPLY.en]);
+    assert.deepEqual([done.leaseHolder, done.leaseUntil, done.proposal], [null, null, null]);
+    assert.ok(done.finishedAt);
+    assert.deepEqual(done.steps.map((step) => step.name), [...PATH.slice(0, 4), 'handoff']);
+    assert.match(done.steps.at(-1).result, /^Gave up after 5 tries/);
+    assert.doesNotMatch(JSON.stringify(done), /s3cret|db\.example|a bug/);
+    // What the failed tries used was not saved, so the sum of the saved steps could be too small
+    assert.deepEqual([done.tokensIn, done.tokensOut, done.costUsd], [null, null, null]);
+    assert.equal(db.tickets.get(ticket.id).status, 'closed');
+    db.pass(61);
+    assert.equal(await claim(), undefined);
+});
+
+// The store as it is, but no run can be finished with it
+const unfinishing = (store) => ({
+    ...store,
+    finish: async () => {
+        throw new Error('stopped');
+    },
+});
+
+test('a run that succeeds on its last try goes on, and has all its tries again after the pause', async () => {
+    const { db, store, run, claim, go } = await setup();
+    for (let tries = 1; tries < MAX_CLAIMS; tries++) {
+        await assert.rejects(go(await claim(), failsAtDraft()), /a bug/);
+        db.pass(61);
+    }
+    await go(await claim(), fakeModel());
+    assert.equal((await store.findRun(run.id)).status, 'waiting');
+
+    await store.decide(run.id, { decision: 'approve' });
+    for (let tries = 1; tries < MAX_CLAIMS; tries++) {
+        await assert.rejects(go(await claim(), fakeModel(), { store: unfinishing(store) }), /stopped/);
+        db.pass(61);
+    }
+    await go(await claim(), fakeModel());
+    const done = await store.findRun(run.id);
+    assert.deepEqual([done.status, done.outcome], ['done', 'replied']);
+});
+
+test('a run given up after its change was made says so, and keeps what it used', async () => {
+    const { db, store, ticket, run, claim, go } = await setup();
+    await go(await claim(), fakeModel());
+    await store.decide(run.id, { decision: 'approve' });
+    for (let tries = 0; tries < MAX_CLAIMS; tries++) {
+        await assert.rejects(go(await claim(), fakeModel(), { store: unfinishing(store) }), /stopped/);
+        db.pass(61);
+    }
+    assert.equal(await claim(), undefined);
+    const done = await store.findRun(run.id);
+    assert.deepEqual([done.status, done.outcome, done.reply], ['done', 'failed', HOLDING_REPLY.en]);
+    assert.equal(done.proposal.action, 'refund');
+    assert.match(done.steps.at(-1).result, /The approved change to the order was made\.$/);
+    assert.deepEqual([done.tokensIn, done.tokensOut, done.costUsd], [30, 15, 0.003]);
+    assert.equal(db.changes.length, 1);
+    assert.equal(db.tickets.get(ticket.id).status, 'closed');
 });

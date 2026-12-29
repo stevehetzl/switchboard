@@ -10,12 +10,14 @@ const ASK_MS = 1000;
 const WAITING_ASK_MS = 10_000;
 const STATE_WORDS = { done: 'done', active: 'running', waiting: 'waiting', skipped: 'not needed' };
 
-function Node({ node: { name, state, step } }: { node: PathNode }) {
+// A run that failed stopped before its end, so the steps it didn't get to may have been needed
+function Node({ node: { name, state, step }, failed }: { node: PathNode; failed: boolean }) {
     const call = step?.call;
     return (
         <li className={name === 'handoff' ? `${state} branch` : state}>
             <h3>
-                {progress.STEP_LABELS[name]} <span className="state">{STATE_WORDS[state]}</span>
+                {progress.STEP_LABELS[name]}{' '}
+                <span className="state">{failed && state === 'skipped' ? 'not run' : STATE_WORDS[state]}</span>
             </h3>
             {step && (
                 <>
@@ -121,7 +123,7 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
             </p>
             <ol className="path">
                 {progress.pathOf(view).map((node, index) => (
-                    <Node key={index} node={node} />
+                    <Node key={index} node={node} failed={view.outcome === 'failed'} />
                 ))}
             </ol>
             {view.status === 'waiting' && <Decision id={id} view={view} onSettled={() => setRound((n) => n + 1)} />}

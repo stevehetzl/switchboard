@@ -50,6 +50,7 @@ export const OUTCOME_LABELS: Record<Outcome, string> = {
     replied: 'Replied',
     needs_approval: 'Waits for approval',
     person: 'Passed to a person',
+    failed: 'Failed, passed to a person',
 };
 
 const MAIN: StepName[] = ['rules', 'sort', 'lookup', 'policy', 'draft', 'check'];

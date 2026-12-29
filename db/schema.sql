@@ -90,6 +90,10 @@ alter table runs add column if not exists approval jsonb;
 alter table runs add column if not exists paused_at timestamptz;
 alter table runs add column if not exists decided_at timestamptz;
 
+-- The claims since the run was made or last paused, without those given back. A run with too many is
+-- ended as failed (MAX_CLAIMS in lib/store.ts).
+alter table runs add column if not exists claims integer not null default 0;
+
 create index if not exists runs_ticket on runs (ticket_id);
 create index if not exists runs_waiting on runs (side, created_at) where status in ('queued', 'running');
 
