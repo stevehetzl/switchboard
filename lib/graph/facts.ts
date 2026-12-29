@@ -89,7 +89,8 @@ export async function lookUp(shop: Shop, clock: Clock, subject: Subject) {
                 : 'No order was looked up: we found no order number of ours in the ticket.',
         );
     }
-    if (damaged) facts.push('The customer says that an item arrived damaged.');
+    // In a ticket about something else, a damage word is often a question: "will the shade crack?"
+    if (damaged && category === 'refund') facts.push('The customer says that an item arrived damaged.');
 
     // Without an order, or for a question about a product, the ticket's words find the products
     if (!order || category === 'product_question') {

@@ -130,6 +130,17 @@ test('code reads a claim of damage, which gives the longer time for a refund', a
     assert.equal(undamaged.state.decision.outcome, 'refused');
 });
 
+test('a damage word in a question is not a claim of damage', async () => {
+    const { model } = await run('Will the glass shade of the Brass desk lamp crack with a 100 W bulb?', {
+        sort: sorted('product_question', null),
+        drafts: ["I'm sorry, I don't know."],
+        checks: [pass],
+    });
+    assert.doesNotMatch(model.calls[1].system, /arrived damaged/);
+    const claim = { sort: sorted('refund', 'A1023'), drafts: ['It waits for approval.'], checks: [pass] };
+    assert.match((await run(sample('damaged-item'), claim)).model.calls[1].system, /arrived damaged/);
+});
+
 test('a cancellation is proposed the same way', async () => {
     const { state } = await run(sample('cancel-order'), {
         sort: sorted('cancel', 'A1047'),

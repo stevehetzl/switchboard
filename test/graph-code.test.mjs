@@ -77,6 +77,11 @@ test('damage is read unless it is denied', () => {
         'There are no signs of damage.',
         'No está roto.',
         'No llegó rota.',
+        "It is not damaged or broken, I just don't like it.",
+        'It is neither broken nor damaged.',
+        'Nothing is broken or damaged.',
+        "It isn't cracked, chipped or broken.",
+        'No está rota ni rajada.',
     ]) {
         assert.ok(!claimsDamage(text), text);
     }
@@ -102,6 +107,8 @@ test('damage the customer did, or having no money, is not damage on arrival', ()
     for (const text of [
         "I'm broke, and the mug arrived broken.",
         'I got a broken lamp.',
+        'It is not cracked or chipped, but it arrived broken.',
+        'The box was not torn. The mug is broken.',
         'I think the box I received was damaged.',
         'I dropped you a note before. The mug arrived cracked.',
         'He recibido la taza rota.',

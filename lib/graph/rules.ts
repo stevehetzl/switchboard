@@ -28,13 +28,18 @@ const DANGER: [Danger, RegExp][] = [
 const SPANISH = /[¿¡]|\b(el|la|los|las|una|mi|mis|se|que|con|del|por|hola|gracias|estoy|voy|han)\b/;
 
 const DAMAGE =
-    /\b(damaged?|broken?|broke|crack(ed|s)?|chipped|shattered|smashed|torn|dented|defective|faulty|rot[oa]s?|danad[oa]s?|rajad[oa]s?|agrietad[oa]s?|grietas?|astillad[oa]s?|abollad[oa]s?|defectuos[oa]s?|rasgad[oa]s?)\b/g;
+    'damaged?|broken?|broke|crack(ed|s)?|chipped|shattered|smashed|torn|dented|defective|faulty|rot[oa]s?|danad[oa]s?|rajad[oa]s?|agrietad[oa]s?|grietas?|astillad[oa]s?|abollad[oa]s?|defectuos[oa]s?|rasgad[oa]s?';
 // Up to two of these may stand between a negation and the damage, with no punctuation. Any other word
 // can move the negation off the damage, as in "I can't believe it's broken".
 const BETWEEN =
     'a|an|any|single|at all|even|actually|visibly|visible|signs? of|is|are|was|were|be|been|being|arrived?|arrives|come|came|got|get|looks?|seems?|' +
     'un|una|esta|estan|estaba|estaban|ha|han|sido|llego|llegaron|llegado|viene|vino';
-const DENIED = new RegExp(`(\\b(not|no|never|nothing|without|sin|ni|nada)\\b|n't\\b)( +(${BETWEEN})){0,2} +$`);
+// A denial covers a list of damage too: "not cracked, chipped or broken"
+const DENIED = new RegExp(
+    `(\\b(not|no|never|nothing|neither|without|sin|ni|nada)|n't)( +(${BETWEEN})){0,2} +(${DAMAGE})\\b` +
+        `((, *(${DAMAGE}))*,? +(or|nor|ni|o)( +(${BETWEEN})){0,2} +(${DAMAGE})\\b)*`,
+    'g',
+);
 
 // Damage that the customer says they did is not damage that an item arrived with, and "broke" can mean
 // having no money. Both are read in the words before.
@@ -74,10 +79,10 @@ export function findDanger(ticket: string): Alarm | null {
 }
 
 export function claimsDamage(ticket: string): boolean {
-    const text = folded(ticket);
-    return [...text.matchAll(DAMAGE)].some(({ 0: word, index }) => {
+    const text = folded(ticket).replace(DENIED, '-');
+    return [...text.matchAll(new RegExp(`\\b(${DAMAGE})\\b`, 'g'))].some(({ 0: word, index }) => {
         const before = text.slice(0, index);
-        return !DENIED.test(before) && !OWN_DOING.test(before) && !(word === 'broke' && NO_MONEY.test(before));
+        return !OWN_DOING.test(before) && !(word === 'broke' && NO_MONEY.test(before));
     });
 }
 
