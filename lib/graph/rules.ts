@@ -35,14 +35,14 @@ const SPANISH = /\b(el|la|los|las|un|una|unos|unas|es|fue|esta|nos|muy|pero|para
 
 const DAMAGE =
     'damaged?|broken?|broke|crack(ed|s)?|chipped|shattered|smashed|torn|dented|defective|faulty|rot[oa]s?|danad[oa]s?|rajad[oa]s?|agrietad[oa]s?|grietas?|astillad[oa]s?|abollad[oa]s?|defectuos[oa]s?|rasgad[oa]s?';
-// Up to two of these may stand between a negation and the damage, with no punctuation. Any other word
+// Up to three of these may stand between a negation and the damage, with no punctuation. Any other word
 // can move the negation off the damage, as in "I can't believe it's broken".
 const BETWEEN =
-    'a|an|any|single|at all|even|actually|visibly|visible|signs? of|is|are|was|were|be|been|being|arrived?|arrives|come|came|got|get|looks?|seems?|' +
-    'un|una|esta|estan|estaba|estaban|ha|han|sido|llego|llegaron|llegado|viene|vino';
+    'a|an|any|single|at all|even|actually|visibly|visible|signs? of|is|are|was|were|be|been|being|arrived?|arrives|come|came|got|get|looks?|seems?|to|in any way|of (them|it|these|those)|' +
+    'un|una|esta|estan|estaba|estaban|ha|han|sido|llego|llegaron|llegado|viene|vino|tiene|tienen|hay';
 // A denial covers a list of damage too: "not cracked, chipped or broken"
 const DENIED = new RegExp(
-    `(\\b(not|no|never|nothing|neither|without|sin|ni|nada)|n't)( +(${BETWEEN})){0,2} +(${DAMAGE})\\b` +
+    `(\\b(not|no|never|none|nothing('s)?|neither( +\\w+)?|without|sin|ni|nada)|n't)( +(${BETWEEN})){0,3} +(${DAMAGE})\\b` +
         `((, *(${DAMAGE}))*,? +(or|nor|ni|o)( +(${BETWEEN})){0,2} +(${DAMAGE})\\b)*`,
     'g',
 );
@@ -52,7 +52,7 @@ const DENIED = new RegExp(
 const OWN_DOING = new RegExp(
     [
         // "I broke", "we've cracked", "my son smashed"
-        "\\b(i|we|my (son|daughter|child|kid|dog|cat))('ve| have| has| had)?( +(accidentally|just|then|also|stupidly))* +$",
+        "\\b(i|we|my (son|daughter|child|kid|baby|wife|husband|partner|dog|cat))('ve| have| has| had)?( +(accidentally|just|then|also|stupidly))* +$",
         // "I dropped it and it cracked", to the end of the sentence
         "\\b(i|we)('ve| have| had)?( +accidentally)? +(dropped|knocked)\\b[^.!?]*$",
         // "se me cayo y esta roto"

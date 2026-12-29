@@ -99,6 +99,12 @@ test('damage is read unless it is denied', () => {
         "It is not damaged or broken, I just don't like it.",
         'It is neither broken nor damaged.',
         'Nothing is broken or damaged.',
+        "Nothing's broken, I just don't like it.",
+        'None of them are broken.',
+        'Neither mug is damaged.',
+        'It is not in any way damaged.',
+        'It does not seem to be broken.',
+        'No tiene grietas.',
         "It isn't cracked, chipped or broken.",
         'No está rota ni rajada.',
     ]) {
@@ -113,6 +119,7 @@ test('damage the customer did, or having no money, is not damage on arrival', ()
         'I dropped and cracked the vase.',
         'I dropped it and now it is broken.',
         'My son broke the mirror.',
+        'My wife broke it.',
         "I'm broke, please refund order A1023.",
         'We are completely broke.',
         'Lo rompí.',
@@ -126,6 +133,8 @@ test('damage the customer did, or having no money, is not damage on arrival', ()
     for (const text of [
         "I'm broke, and the mug arrived broken.",
         'I got a broken lamp.',
+        "I can't believe it's broken.",
+        "Not only is it broken, it's late.",
         'Your courier threw the parcel and he broke the vase.',
         'The driver says he damaged it.',
         'It is not cracked or chipped, but it arrived broken.',
@@ -175,6 +184,8 @@ test('a reply may use the amounts, dates and order numbers of the facts, written
         'It was delivered on 12/20/2026, or 20.12.2026.',
         'You paid 28 dollars, and USD 1200.00 is the limit.',
         'We are here 24/7. You may 30 days from now still ask.',
+        'We can refund $28. May I help with anything else?',
+        'We can refund $28.00. May I help with anything else?',
     ]) {
         assert.equal(check(reply), null, reply);
     }
@@ -191,6 +202,8 @@ test('a reply may not bring an amount, a date or an order number of its own', ()
         ['It arrives on 2027-01-05.', /date "2027-01-05"/],
         ['It arrives on January 5.', /date "January 5"/],
         ['It arrives on 5th of January.', /date/],
+        ['It arrives on 28 May.', /date "28 May\."/],
+        ['It arrives on 28th May.', /date/],
         ['It was delivered on 20 December 2025.', /date/],
         ['It arrives on 1/5.', /date "1\/5"/],
         ['Order A1043 is on its way.', /order number "A1043"/],

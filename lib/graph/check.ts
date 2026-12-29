@@ -70,8 +70,9 @@ function readDates(text: string, language: string): { dates: Mention[]; rest: st
     take('\\b(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4}|\\d{2})\\b', ([a, b, y]) => numbers(a, b, y));
     take('\\b(\\d{1,2})/(\\d{1,2})\\b', ([a, b]) => (a === '24' && b === '7' ? null : numbers(a, b)));
     take(
-        `\\b(\\d{1,2})(?:st|nd|rd|th|er|º|\\.)?(?:\\s+(?:of|de))?\\s+${month}\\b\\.?(?:,?\\s+(?:del?\\s+)?(\\d{4})\\b)?`,
-        ([d, name, y]) => named(name, d, y),
+        `\\b(\\d{1,2})(st|nd|rd|th|er|º|\\.)?(?:\\s+(?:of|de))?\\s+${month}\\b\\.?(?:,?\\s+(?:del?\\s+)?(\\d{4})\\b)?`,
+        // "$28. May I help?" is a sentence that ends and one that starts
+        ([d, suffix, name, y]) => (suffix === '.' && name === 'May' ? null : named(name, d, y)),
     );
     take(
         `\\b${month}\\b\\.?\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`,
