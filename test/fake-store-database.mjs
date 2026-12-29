@@ -161,8 +161,9 @@ export function fakeStoreDatabase() {
             const run = held(sql, values);
             if (!run) return [];
             written(run, values.slice(2, 6));
-            const [outcome, reply, proposal] = values.slice(6);
+            const [outcome, reply, proposal, review] = values.slice(6);
             Object.assign(run, { status: 'done', outcome, reply, proposal: proposal && JSON.parse(proposal) });
+            run.review = JSON.parse(review);
             run.finishedAt = now();
             Object.assign(run, { leaseHolder: null, leaseUntil: null, token: null });
             return [{ ticketId: run.ticketId }];

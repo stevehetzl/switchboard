@@ -69,16 +69,14 @@ export interface Ending {
     outcome: Outcome | null;
     reply: string | null;
     proposal: Proposal | null;
+    review: Review;
 }
 
-// What an edited reply is checked against
+// What an edited reply is checked against. The page marks the ticket and the reply with the language.
 export interface Review {
     facts: string[];
     language: string;
 }
-
-// Where a run stands as it pauses for approval. The reply is the draft.
-export type Pause = Ending & { review: Review };
 
 // A ticket as it was sent, and the side and model of its first run
 export interface Sending {
@@ -365,9 +363,9 @@ export function createStore(db: Database) {
             return rows.length > 0;
         },
 
-        // Gives up the lease and leaves the run waiting for approval. False, with nothing written, when
-        // the lease is lost.
-        async pause(lease: Lease, { steps, outcome, reply, proposal, review }: Pause): Promise<boolean> {
+        // Gives up the lease and leaves the run waiting for approval, with the draft as its reply. False,
+        // with nothing written, when the lease is lost.
+        async pause(lease: Lease, { steps, outcome, reply, proposal, review }: Ending): Promise<boolean> {
             const { rows } = await db.query(
                 `update runs set status = 'waiting', paused_at = now(), steps = $3, tokens_in = $4,
                     tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9, review = $10,
@@ -419,7 +417,7 @@ export function createStore(db: Database) {
 
         // Ends the run and its lease, and closes the ticket if this was its last open run. False, with
         // nothing written, when the lease is lost.
-        async finish(lease: Lease, { steps, outcome, reply, proposal }: Ending): Promise<boolean> {
+        async finish(lease: Lease, { steps, outcome, reply, proposal, review }: Ending): Promise<boolean> {
             return transaction(db, async (connection) => {
                 // Locked first, so that of two runs ending at once the second sees the first as done
                 await connection.query(
@@ -428,7 +426,7 @@ export function createStore(db: Database) {
                 );
                 const { rows } = await connection.query<{ ticketId: string }>(
                     `update runs set status = 'done', finished_at = now(), steps = $3, tokens_in = $4,
-                        tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9,
+                        tokens_out = $5, cost_usd = $6, outcome = $7, reply = $8, proposal = $9, review = $10,
                         lease_holder = null, lease_token = null, lease_until = null
                     where ${HELD} returning ticket_id as "ticketId"`,
                     [
@@ -438,6 +436,7 @@ export function createStore(db: Database) {
                         outcome,
                         reply === null ? null : clean(reply),
                         proposal === null ? null : json(proposal),
+                        json(review),
                     ],
                 );
                 if (!rows[0]) return false;
