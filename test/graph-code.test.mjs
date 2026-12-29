@@ -62,10 +62,16 @@ test('the language is read by code', () => {
     for (const text of ['Me quemé un dedo.', 'Quiero denunciar un cargo no autorizado.', 'Tengo un abogado.', 'Me roban.']) {
         assert.equal(findDanger(text)?.language, 'es', text);
     }
-    for (const text of ['Quiero cambiar mi dirección', 'Necesito ayuda', 'Dónde está mi pedido']) {
+    for (const text of ['Quiero cambiar mi dirección', 'Necesito ayuda', 'Dónde está mi pedido', 'Mi hijo está en el hospital por la lámpara.']) {
         assert.equal(languageOf(text), 'es', text);
     }
-    for (const text of ['The lamp burned my hand.', 'My café table is on fire.', 'Is it legal?']) {
+    for (const text of [
+        'The lamp burned my hand.',
+        'My café table is on fire.',
+        'Is it legal?',
+        'The lamp caught fire. Thanks, María García',
+        'I live in LA and the lamp caught fire',
+    ]) {
         assert.equal(findDanger(text)?.language, 'en', text);
     }
     for (const { id, text } of tickets) assert.equal(languageOf(text), id.includes('spanish') ? 'es' : 'en', id);

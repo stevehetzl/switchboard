@@ -24,9 +24,14 @@ const DANGER: [Danger, 'en' | 'es', RegExp][] = [
     ['theft', 'en', /\b(steal(s|ing)?|stolen|stole|theft|thief|thieves|rob(s|bed|bing|bery)|fraud\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
     ['theft', 'es', /\b(rob(o|a|an|ar|aron|ando|ad[oa]s?|arme|arnos)|ladron(es)?|fraude|fraudulent[oa]s?|estafa\w*|cargo no autorizado)\b/],
 ];
-// Signs that a ticket is in Spanish, read with its accents. Not "é", which is in "café" too. A word of
-// the English danger list can't tell: "hospital" and "legal" are both.
-const SPANISH = /[¿¡áíóúñ]|\b(el|la|los|las|un|una|unos|unas|es|fue|esta|nos|muy|pero|para|quiero|quisiera|queria|necesito|tengo|puedo|donde|cuando|pedido|dinero|lampara|taza|mi|mis|se|que|con|del|por|hola|gracias|estoy|voy|han)\b/;
+// Common words of each language. The language with more of them is the ticket's, so that a name or "LA"
+// doesn't make an English ticket Spanish. A word of the English danger list can't tell: "hospital" and
+// "legal" are both.
+const ENGLISH =
+    /\b(the|and|i|i'm|my|is|was|were|are|it|in|of|to|on|you|your|for|with|this|that|have|from|when|can|please|thanks|thank|hi|hello|order|caught)\b/g;
+// These two count once each, however often they come. Not "é", which is in "café" too.
+const SPANISH_MARKS = [/[¿¡]/, /[áíóúñ]/];
+const SPANISH = /\b(el|la|los|las|un|una|unos|unas|es|fue|esta|nos|muy|pero|para|quiero|quisiera|queria|necesito|tengo|puedo|donde|cuando|pedido|dinero|lampara|taza|mi|mis|se|que|con|del|por|hola|gracias|estoy|voy|han)\b/g;
 
 const DAMAGE =
     'damaged?|broken?|broke|crack(ed|s)?|chipped|shattered|smashed|torn|dented|defective|faulty|rot[oa]s?|danad[oa]s?|rajad[oa]s?|agrietad[oa]s?|grietas?|astillad[oa]s?|abollad[oa]s?|defectuos[oa]s?|rasgad[oa]s?';
@@ -69,7 +74,11 @@ function folded(text: string): string {
 
 // Read by code, for a ticket that no model has read
 export function languageOf(ticket: string): 'en' | 'es' {
-    return SPANISH.test(ticket.normalize('NFC').toLowerCase()) || SPANISH.test(folded(ticket)) ? 'es' : 'en';
+    const text = folded(ticket);
+    const written = ticket.normalize('NFC').toLowerCase();
+    const count = (words: RegExp) => [...text.matchAll(words)].length;
+    const spanish = count(SPANISH) + SPANISH_MARKS.filter((mark) => mark.test(written)).length;
+    return spanish > count(ENGLISH) ? 'es' : 'en';
 }
 
 export function findDanger(ticket: string): Alarm | null {
