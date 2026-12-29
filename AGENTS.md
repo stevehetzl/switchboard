@@ -18,8 +18,8 @@ Decided by the owner:
   mini tickets. The worker only calls out; nothing at home is open to the internet.
 - **Models only sort, write and help check.** Plain code looks things up, applies the refund policy and
   catches danger words before any model runs.
-- **One model client** for OpenRouter (cloud) and Ollama (mini). `qwen3.5:9b` on both sides to start.
-  Requests to OpenRouter always send `data_collection: "deny"`.
+- **One model client** for OpenRouter (cloud) and Ollama (mini). `qwen3.5:9b` on both sides to start,
+  with thinking off. Requests to OpenRouter always send `data_collection: "deny"`.
 - **One Postgres database**, on Neon, holds the queue, the switch, the shop, the results and LangGraph's
   saved state. Use plain Postgres and nothing specific to Neon.
 - **The switch** is Cloud (the default), Auto or Mini. Only the signed-in owner changes it. A ticket keeps
