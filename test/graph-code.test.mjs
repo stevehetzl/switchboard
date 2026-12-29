@@ -131,6 +131,13 @@ test('a request to change the address or the items of an order is read', () => {
         ['No quiero cancelarlo, pero puse mal la dirección. Pedido A1045.', 'address', 'es'],
         ['I don’t want a refund, but order A1045 has the wrong address.', 'address', 'en'],
         ['Refund the shipping or change the address on order A1045.', 'address', 'en'],
+        [
+            'I put my old address on order A1045. Can you change it before it is sent? If not, please cancel it.',
+            'address',
+            'en',
+        ],
+        ['I put my old address on order A1045. Can you change it, or do I need to cancel?', 'address', 'en'],
+        ['Puse mi dirección antigua en el pedido A1045. ¿Pueden cambiarla? Si no, cancélenlo.', 'address', 'es'],
         ['Please switch the lamp on order A1031 to a brass one.', 'items', 'en'],
         ['Please don’t cancel order A1045, I only gave the wrong address.', 'address', 'en'],
         ['Cancel order A1049 or change the address, whichever is easier.', 'address', 'en'],

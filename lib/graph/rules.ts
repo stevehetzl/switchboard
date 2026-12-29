@@ -93,6 +93,9 @@ const ADDRESS_MENTIONS = {
 // Not "please don't cancel it" or "I don't want a refund"
 const CANCELS_OR_REFUNDS =
     /(?<!(\bnot|\bnever|\bno|n't)( +(want|need|quiero|quieran))?( +(to|a|un|una|my))? +)\b(refund(s|ed|ing)?|money back|reembols\w+|devolucion|devolver(me)?|mi dinero|cancel|cancell?ing|cancell?ation|call(ing)? off|((cancel|anul)(ar|en?|a|o))(me|nos)?(l[oa]s?)?|(cancel|anul)acion)\b/;
+// The address, called "it": "I put my old address. Can you change it? If not, please cancel."
+const CHANGES_IT =
+    /\b(change|update|correct|fix|amend|edit) (it|this|that)\b(?! (for|to) (a |my )?(full )?(refund|money))|\b(cambi|corrig|corrij|correg|modifi|actuali)\w*l[oa]\b(?! por (un|una|el|mi) )/;
 // These are read only in a ticket that speaks of an order: "change the colour" may be about a lamp.
 // Some don't cross another "from" or "in": "remove the wax from the lamp from order A1031" is about the lamp.
 const ITEM_CHANGES = {
@@ -142,7 +145,7 @@ export function findOrderChange(ticket: string): ChangeRequest | null {
     // A sentence is taken as a question only while no order number is written
     const sentences = text.split(/[.!?]+(?: |$)/).filter((sentence) => named || !isQuestion(sentence));
     const kinds: [Change, typeof ADDRESS_CHANGES][] = [['address', ADDRESS_CHANGES]];
-    if (!CANCELS_OR_REFUNDS.test(text)) kinds.push(['address', ADDRESS_MENTIONS]);
+    if (!CANCELS_OR_REFUNDS.test(text) || CHANGES_IT.test(text)) kinds.push(['address', ADDRESS_MENTIONS]);
     if (named || SPEAKS_OF_ORDER.test(text)) kinds.push(['items', ITEM_CHANGES]);
     for (const [change, patterns] of kinds) {
         for (const language of ['en', 'es'] as const) {
