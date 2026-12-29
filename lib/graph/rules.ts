@@ -46,16 +46,17 @@ export interface ChangeRequest {
 }
 
 // A word between two parts of a request. Punctuation ends it, and so does a word that starts another
-// thought, as in "change my password to check on my order".
-const WORD = String.raw`(?!(?:to|and|but|so|because)\b)[\w'#$-]+`;
-const upTo = (most: number) => `(?: +${WORD}){0,${most}}?`;
-const some = (most: number) => `(?: +${WORD}){1,${most}}?`;
+// thought, as in "change my password to check on my order". A pattern may stop at more words.
+const word = (stops = '') => String.raw`(?!(?:to|and|but|so|because${stops})\b)[\w'#$-]+`;
+const upTo = (most: number) => `(?: +${word()}){0,${most}}?`;
+const some = (most: number, stops?: string) => `(?: +${word(stops)}){1,${most}}?`;
 
 // An address that a parcel goes to, and not an email, web or IP address
 const ADDRESS = String.raw`(?<!\b(?:e-?mail|web|ip) )address(?:es)?\b`;
 const DIRECCION = String.raw`(?:direccion|domicilio)\b(?! (?:de (?:correo|e-?mail)|del correo|electronic|ip\b|web\b))`;
 const ORDER = String.raw`(?:(?:my|the|this|that|our)(?: +\w+)? +order\b|order +#?a[- ]?\d{4}\b)`;
-const VERB = '(?:chang(?:e|ed|es|ing)|amend(?:ing)?|modify(?:ing)?|edit(?:ing)?)';
+// Not "I've changed my mind", which comes before a refund or a cancellation
+const VERB = String.raw`(?:chang(?:e|ed|es|ing)(?! +(?:(?:my|our) +minds?|of +(?:mind|heart))\b)|amend(?:ing)?|modify(?:ing)?|edit(?:ing)?)`;
 const CAMBIAR = String.raw`(?:cambi(?:a\w*|e[ns]?|o)|modifi[cq]\w+|corr(?:eg|ig|ij)\w+|actuali[zc]\w+)`;
 
 const ADDRESS_CHANGES = {
@@ -77,13 +78,14 @@ const ADDRESS_CHANGES = {
         String.raw`\b(?:equivo(?:c|qu)\w+ (?:de|en|con)(?: la| mi)?|mal(?: la| mi)) +${DIRECCION}`,
     ],
 };
-// These are read only in a ticket that speaks of an order: "change the colour" may be about a lamp
+// These are read only in a ticket that speaks of an order: "change the colour" may be about a lamp.
+// Some don't cross another "from" or "in": "remove the wax from the lamp from order A1031" is about the lamp.
 const ITEM_CHANGES = {
     en: [
-        String.raw`\b(?:add|remove)${some(6)} +(?:to|from) +${ORDER}`,
+        String.raw`\b(?:add|remove)${some(6, '|from')} +(?:to|from) +${ORDER}`,
         String.raw`\btake${some(6)} +(?:off|out of) +${ORDER}`,
         String.raw`\badd +(?:another|one more|a second|an extra|\d+ more)\b`,
-        String.raw`\b(?:${VERB}|swap|replace|switch)${some(6)} +(?:on|in) +${ORDER}`,
+        String.raw`\b(?:${VERB}|swap|replace|switch)${some(6, '|from|in|on')} +(?:on|in) +${ORDER}`,
         // "Update me on my order" asks for news, and so does "update the order status"
         String.raw`\b(?:${VERB}|updat(?:e|ing)) +(?:(?:my|the|this|our) +order\b(?! +(?:status|page|history|tracking))|order +#?a[- ]?\d{4}\b)`,
         String.raw`\b(?:${VERB}|updat(?:e|ing)|swap|switch) +(?:the|my|its) +(?:items?|quantity|colou?r|size|number of \w+)\b`,
@@ -93,7 +95,7 @@ const ITEM_CHANGES = {
         String.raw`\b(?:send|ship)${some(5)} +ones? +instead\b`,
     ],
     es: [
-        String.raw`\b(?:anad|agreg|quit|elimin)\w+${some(6)} +(?:al|del|en el|en mi|a mi|de mi) +pedido\b`,
+        String.raw`\b(?:anad|agreg|quit|elimin)\w+${some(6, '|del')} +(?:al|del|en el|en mi|a mi|de mi) +pedido\b`,
         String.raw`\b${CAMBIAR} +(?:el|mi|este) +pedido\b`,
         String.raw`\b${CAMBIAR} +(?:el|la|los|las) +(?:color|talla|tamano|cantidad|articulos?|productos?)\b`,
         String.raw`\bcambi\w+(?! de (?:opinion|idea))${some(7)} +por +(?:otr[oa]|un[oa]?)\b`,
@@ -105,9 +107,16 @@ const SPEAKS_OF_ORDER = /\b((my|the|this|our) order|(i|we)('ve| have)? ordered|(
 const HOW =
     /\b(how (do|can|could|would|should|does)|how to|what happens (if|when)|do you (allow|let|offer|deliver|ship|accept)|if (i|we) (need|want|have)|como (puedo|se|hago|funciona)|que pasa si|si (quiero|necesito))\b/;
 const WHETHER = /\b((can|could|may) (i|we)|is (it|there a) (possible|way)|se puede|es posible|puedo)\b/;
-// But "Can I change the address on my order?" asks for it
-const OWN_ORDER = /\b((my|our) order|mi pedido)\b/;
-const isQuestion = (sentence: string) => HOW.test(sentence) || (WHETHER.test(sentence) && !OWN_ORDER.test(sentence));
+// But "Can I change the address on my order?" asks for it, and so does "Can I change my address?"
+const OWN = /\b((my|our) order|mi pedido|(my|our)( +\w+)? +address|mi (direccion|domicilio))\b/;
+// A sentence that says "please change", or gives the new address, asks for the change however it starts
+const PLEASE =
+    /\bplease +(change|update|amend|modify|edit|correct|fix|switch|send|ship|deliver|forward|redirect|add|remove|take|swap|replace)\b|\bpor favor,? +(cambi|modifi|corrij|actuali|envi|anad|agreg|quit|elimin)\w+|\b(cambien|corrijan|actualicen|modifiquen)\b/;
+const NEW_ADDRESS = /\b(address|direccion|domicilio)( de (envio|entrega))? +(to|a|por)( +(la|el))? +(#?\d|calle\b|avenida\b|plaza\b)/;
+const isQuestion = (sentence: string) =>
+    !PLEASE.test(sentence) &&
+    !NEW_ADDRESS.test(sentence) &&
+    (HOW.test(sentence) || (WHETHER.test(sentence) && !OWN.test(sentence)));
 
 export function findOrderChange(ticket: string): ChangeRequest | null {
     const text = folded(ticket);
