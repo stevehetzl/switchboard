@@ -52,6 +52,10 @@ create table if not exists tickets (
 );
 
 create index if not exists tickets_visitor on tickets (visitor_id, created_at);
+-- The keyed hash of the address a visitor's ticket came from, for the limits. Never the address itself.
+-- Null for a ticket that no visitor sent.
+alter table tickets add column if not exists address_key text;
+create index if not exists tickets_sent on tickets (created_at) where address_key is not null;
 
 -- One try at a ticket by the graph. Its id is the checkpointer's thread id.
 create table if not exists runs (

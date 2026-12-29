@@ -32,12 +32,37 @@ export function fakeStoreDatabase() {
         Object.assign(run, { steps: JSON.parse(steps), tokensIn, tokensOut, costUsd });
     }
 
+    const now = () => new Date(seconds * 1000);
+
+    function addRun(ticketId, side, model) {
+        const run = { id: newId(), ticketId, side, model, status: 'queued', steps: [], createdAt: now() };
+        Object.assign(run, { tokensIn: null, tokensOut: null, costUsd: null, outcome: null, reply: null });
+        Object.assign(run, { proposal: null, finishedAt: null, leaseHolder: null, leaseUntil: null, token: null });
+        runs.set(run.id, run);
+        return shown(run);
+    }
+
+    // The tickets that the limits count
+    function sent(sql, [addressKey]) {
+        const within = (ticket, interval, length) =>
+            !sql.includes(`created_at > now() - interval '${interval}'`) || ticket.createdAt > (seconds - length) * 1000;
+        const visitors = [...tickets.values()].filter(
+            (t) => !sql.includes('where address_key is not null') || t.addressKey !== null,
+        );
+        const day = visitors.filter((t) => within(t, '1 day', 86_400));
+        const hour = day.filter((t) => within(t, '1 hour', 3600));
+        const mine = hour.filter((t) => !sql.includes('address_key = $1') || t.addressKey === addressKey);
+        return { day: day.length, hour: mine.length };
+    }
+
     function answer(text, values) {
         const sql = text.replace(/\s+/g, ' ').trim();
         if (/^(begin|commit|rollback)$/.test(sql)) return [];
+        if (sql.startsWith('select pg_advisory_xact_lock')) return [];
+        if (sql.startsWith('select count(*)::int as "day"')) return [sent(sql, values)];
         if (sql.startsWith('insert into tickets')) {
-            const [body, visitorId] = values;
-            const ticket = { id: newId(), text: body, visitorId, status: 'open' };
+            const [body, visitorId, addressKey = null] = values;
+            const ticket = { id: newId(), text: body, visitorId, addressKey, status: 'open', createdAt: now() };
             tickets.set(ticket.id, ticket);
             return [{ ...ticket }];
         }
@@ -46,11 +71,15 @@ export function fakeStoreDatabase() {
             const ticket = tickets.get(ticketId);
             if (!ticket) return [];
             ticket.status = 'open';
-            const run = { id: newId(), ticketId, side, model, status: 'queued', steps: [] };
-            Object.assign(run, { tokensIn: null, tokensOut: null, costUsd: null, outcome: null, reply: null });
-            Object.assign(run, { proposal: null, leaseHolder: null, leaseUntil: null, token: null });
-            runs.set(run.id, run);
-            return [shown(run)];
+            return [addRun(ticketId, side, model)];
+        }
+        if (sql.startsWith('insert into runs')) return [addRun(...values)];
+        if (/^select .* from tickets where id = \$1$/.test(sql)) {
+            const ticket = tickets.get(values[0]);
+            return ticket ? [{ ...ticket }] : [];
+        }
+        if (/^select .* from runs where ticket_id = \$1 order by created_at, id$/.test(sql)) {
+            return [...runs.values()].filter((r) => r.ticketId === values[0]).map(shown);
         }
         if (sql.startsWith("update runs set status = 'running'")) {
             const [holder, leaseSeconds, side, runId] = values;
@@ -84,6 +113,7 @@ export function fakeStoreDatabase() {
             written(run, values.slice(2, 6));
             const [outcome, reply, proposal] = values.slice(6);
             Object.assign(run, { status: 'done', outcome, reply, proposal: proposal && JSON.parse(proposal) });
+            run.finishedAt = now();
             Object.assign(run, { leaseHolder: null, leaseUntil: null, token: null });
             return [{ ticketId: run.ticketId }];
         }

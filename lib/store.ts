@@ -91,6 +91,11 @@ const CLAIM = `update runs set status = 'running', started_at = coalesce(runs.st
     )
     returning ${RUN}, runs.lease_token as "token", tickets.text`;
 
+// The tickets that visitors sent in the last day, and of those the ones from one address in the last hour
+const SENT = `select count(*)::int as "day",
+        (count(*) filter (where address_key = $1 and created_at > now() - interval '1 hour'))::int as "hour"
+    from tickets where address_key is not null and created_at > now() - interval '1 day'`;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Postgres takes no NUL character, in text or in JSON, and no half of a surrogate pair in JSON. A ticket
@@ -131,6 +136,30 @@ export function createStore(db: Database) {
                 [clean(text), visitorId],
             );
             return rows[0];
+        },
+
+        // A visitor's ticket and its first run, unless a limit is reached. One at a time, so that two
+        // tickets sent together can't both take the last place.
+        async addVisitorTicket(
+            sent: { text: string; visitorId: string; addressKey: string; side: Side; model: string },
+            limits: { perHour: number; perDay: number },
+        ): Promise<{ ticket: Ticket; run: Run } | { limit: 'hour' | 'day' }> {
+            return transaction(db, async (connection) => {
+                await connection.query("select pg_advisory_xact_lock(hashtext('switchboard:tickets'))");
+                const counted = await connection.query<{ day: number; hour: number }>(SENT, [sent.addressKey]);
+                // The day first: after it, another try within the hour wouldn't help
+                if (counted.rows[0].day >= limits.perDay) return { limit: 'day' as const };
+                if (counted.rows[0].hour >= limits.perHour) return { limit: 'hour' as const };
+                const { rows: tickets } = await connection.query<Ticket>(
+                    `insert into tickets (text, visitor_id, address_key) values ($1, $2, $3) returning ${TICKET}`,
+                    [clean(sent.text), sent.visitorId, sent.addressKey],
+                );
+                const { rows: runs } = await connection.query<Run>(
+                    `insert into runs (ticket_id, side, model) values ($1, $2, $3) returning ${RUN}`,
+                    [tickets[0].id, sent.side, sent.model],
+                );
+                return { ticket: tickets[0], run: runs[0] };
+            });
         },
 
         // A ticket can have more than one run. A new one opens it again.

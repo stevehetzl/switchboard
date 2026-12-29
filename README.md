@@ -16,6 +16,26 @@ The name and description on the home page are in `site.json`. CI (`.github/workf
 runs lint, the tests and the build on every pull request, with the Node version in `.nvmrc`.
 How changes are made here: `AGENTS.md`.
 
+## The ticket page
+
+On the home page a visitor sends a ticket, and `/tickets/<id>` shows it go through the graph: each
+step with its result, time, model, tokens and cost, then the reply and the totals. For now every
+ticket runs in the cloud, in the route's own function after it has answered. A run that was
+interrupted is picked up again when its page asks for progress, once its lease has ended.
+
+It needs a database that was made ready (below) and three settings, in `.env.local` or in Vercel.
+Without them the page says that the demo isn't set up yet.
+
+- `DATABASE_URL`: the Postgres database.
+- `OPENROUTER_API_KEY`: the key for OpenRouter.
+- `VISITOR_SECRET`: a long random string (`openssl rand -hex 32`). It signs the visitor's cookie and
+  keys the hash of their address. Changing it hides earlier tickets from those who sent them.
+
+A visitor sees only the tickets sent with their cookie. The limits are in `lib/limits.ts`: 1,000
+characters a ticket, 10 tickets an hour from one address and 100 in 24 hours for the site. The
+address is taken from `x-real-ip` or `x-forwarded-for`, which Vercel sets itself; on another host, the
+proxy in front must set them, or a visitor could choose their own.
+
 ## The support graph
 
 `lib/graph/` takes a ticket through rules, sort, look up, policy, draft and check, and ends with a

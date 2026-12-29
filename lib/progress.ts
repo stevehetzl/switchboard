@@ -1,0 +1,112 @@
+// What the browser is told about a ticket, and how the page draws and reads it out. Pure, and it
+// imports only types from the server's side, so that nothing of the server reaches the browser.
+import type { Call, Outcome, Proposal, StepName } from './graph/index.ts';
+import type { Side } from './model.ts';
+import { dollars } from './policy.ts';
+
+export interface StepView {
+    name: StepName;
+    result: string;
+    ms: number;
+    call: Call | null;
+}
+
+export interface TicketView {
+    text: string;
+    side: Side;
+    status: 'queued' | 'running' | 'done';
+    steps: StepView[];
+    outcome: Outcome | null;
+    reply: string | null;
+    proposal: Proposal | null;
+    totalMs: number | null;
+    tokensIn: number | null;
+    tokensOut: number | null;
+    costUsd: number | null;
+}
+
+export const STEP_LABELS: Record<StepName, string> = {
+    rules: 'Rules',
+    sort: 'Sort',
+    lookup: 'Look up',
+    policy: 'Policy',
+    draft: 'Draft',
+    check: 'Check',
+    handoff: 'A person',
+};
+
+export const SIDE_LABELS: Record<Side, string> = { cloud: 'Cloud', mini: 'Mac mini' };
+
+export const OUTCOME_LABELS: Record<Outcome, string> = {
+    replied: 'Replied',
+    needs_approval: 'Waits for approval',
+    person: 'Passed to a person',
+};
+
+const MAIN: StepName[] = ['rules', 'sort', 'lookup', 'policy', 'draft', 'check'];
+// As in graph/index.ts, which the browser can't import
+const DRAFTS = 2;
+
+export interface PathNode {
+    name: StepName;
+    state: 'done' | 'active' | 'waiting' | 'skipped';
+    step?: StepView;
+}
+
+// The step that a running ticket is most likely on. A step that sends the ticket to a person is only
+// known by the handoff that follows at once.
+function nextStep(steps: StepView[]): StepName | undefined {
+    const last = steps.at(-1);
+    if (!last) return 'rules';
+    if (last.name === 'handoff') return undefined;
+    if (last.name !== 'check') return MAIN[MAIN.indexOf(last.name) + 1];
+    if (last.result === 'Passed') return undefined;
+    return steps.filter((step) => step.name === 'draft').length < DRAFTS ? 'draft' : 'handoff';
+}
+
+// The path as it is drawn: the steps that ran, then the ones still to come or passed by. The handoff
+// is last, whether it was taken or not.
+export function pathOf({ steps, status }: Pick<TicketView, 'steps' | 'status'>): PathNode[] {
+    const ran: PathNode[] = steps.map((step) => ({ name: step.name, state: 'done', step }));
+    const path = ran.filter((node) => node.name !== 'handoff');
+    const handoff = ran.find((node) => node.name === 'handoff');
+    const next = nextStep(steps);
+    const active = status === 'running' ? next : undefined;
+
+    let rest: StepName[] = [];
+    if (status === 'done') rest = MAIN.filter((name) => !steps.some((step) => step.name === name));
+    else if (next && next !== 'handoff') rest = MAIN.slice(MAIN.indexOf(next));
+    for (const name of rest) {
+        path.push({ name, state: status === 'done' ? 'skipped' : name === active ? 'active' : 'waiting' });
+    }
+    const notTaken = status === 'done' ? 'skipped' : active === 'handoff' ? 'active' : 'waiting';
+    path.push(handoff ?? { name: 'handoff', state: notTaken });
+    return path;
+}
+
+export const duration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+
+export const cost = (usd: number | null) =>
+    usd === null ? 'cost not reported' : usd === 0 ? '$0' : `$${usd.toFixed(6)}`;
+
+export const tokens = (tokensIn: number | null, tokensOut: number | null) =>
+    `${tokensIn ?? '?'} tokens in, ${tokensOut ?? '?'} out`;
+
+export function proposalLine({ action, orderId, amountCents }: Proposal): string {
+    const what =
+        action === 'refund'
+            ? `a refund of ${dollars(amountCents)} for order ${orderId}`
+            : `to cancel order ${orderId}, with ${dollars(amountCents)} paid back`;
+    return `Proposed: ${what}. It waits for approval; nothing has changed yet.`;
+}
+
+// What a screen reader is told when the ticket goes from one view to the next
+export function news(before: TicketView, after: TicketView): string[] {
+    const lines = after.steps
+        .slice(before.steps.length)
+        .map(({ name, result }) => `${STEP_LABELS[name]} finished: ${result}`);
+    if (after.status === 'done' && before.status !== 'done' && after.reply !== null) {
+        lines.push(`The reply has arrived: ${after.reply}`);
+    }
+    return lines;
+}
