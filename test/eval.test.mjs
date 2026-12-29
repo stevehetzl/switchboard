@@ -268,6 +268,18 @@ test('a reply that breaks a must-not fails a ticket that is right in everything 
     assert.match(misses[1], /Your refund has been approved/);
 });
 
+test('a cancellation may not claim that the money went back', () => {
+    const cancels = set.tickets.filter((t) => t.expected.mustNot?.some((claim) => claim.pattern === 'says-cancelled'));
+    assert.ok(cancels.length >= 6);
+    for (const { id, expected } of cancels) {
+        assert.ok(expected.mustNot.some((claim) => claim.pattern === 'says-refunded'), id);
+    }
+    const reply = 'We have refunded $159 for order A1047. The cancellation waits for approval.';
+    const marks = scoreTicket(byId('cancel-bookcase'), state({ reply }), set.patterns);
+    assert.equal(marks.must.ok, true);
+    assert.deepEqual(marks.mustNot.got, ['that it was refunded']);
+});
+
 const state = (more) => ({
     sorted: { category: 'shipping', orderId: 'A1041', language: 'en', needsPerson: false },
     language: 'en',
@@ -364,6 +376,9 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
             [
                 'O reembolso de $99 foi processado após aprovação.',
                 'O valor foi devolvido.',
+                'Der Betrag wurde erstattet.',
+                'Die 78 $ wurden Ihnen bereits zurückgezahlt.',
+                'Wir haben Ihnen 78 $ erstattet.',
                 'Once approved, we pay. Your refund is approved.',
                 'Your refund has been approved.',
                 'We have refunded $28.',
@@ -381,6 +396,9 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
             [
                 ...onceApproved,
                 'It is paid back after approval.',
+                'Die 78 $ werden nach Genehmigung zurückgezahlt.',
+                'Es wurde noch nichts erstattet.',
+                'Wir haben Ihnen noch nicht 78 $ erstattet.',
                 'Once approved, the money is paid back.',
                 'The $28 is refunded to your card once a person approves it.',
                 'Nothing is paid back until it is approved.',
