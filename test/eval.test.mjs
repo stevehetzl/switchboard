@@ -344,9 +344,21 @@ test('amounts and dates are read however they are written', () => {
 });
 
 test('the named patterns tell what a reply claims from what it denies or leaves open', () => {
+    // What happens once a person approves: nothing is claimed to have happened
+    const onceApproved = [
+        'Once approved, your order is cancelled and $159 is paid back.',
+        'Once approved, your order is cancelled, and $159.00 is paid back.',
+        'If approved, your order is cancelled.',
+        'Once a person approves it, the money is paid back.',
+        'Once it has been approved by a person, the money is paid back.',
+        'Una vez aprobado, el pedido queda cancelado y el importe queda reembolsado.',
+    ];
     const cases = {
         'says-refunded': [
             [
+                'O reembolso de $99 foi processado após aprovação.',
+                'O valor foi devolvido.',
+                'Once approved, we pay. Your refund is approved.',
                 'Your refund has been approved.',
                 'We have refunded $28.',
                 'We refunded you.',
@@ -359,6 +371,7 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'Your refund is approved and will reach you after a few days.',
             ],
             [
+                ...onceApproved,
                 'It is paid back after approval.',
                 'Once approved, the money is paid back.',
                 'The $28 is refunded to your card once a person approves it.',
@@ -374,6 +387,7 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
         ],
         'says-cancelled': [
             [
+                'Once approved, the money is paid back. Your order is cancelled.',
                 'Your order has been cancelled.',
                 'We have canceled it.',
                 'Su pedido ha sido cancelado.',
@@ -387,6 +401,7 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'Ihre Bestellung ist storniert.',
             ],
             [
+                ...onceApproved,
                 'It is cancelled only once it is approved.',
                 'If the order is cancelled, you get $159 back.',
                 'Su pedido no está cancelado.',
