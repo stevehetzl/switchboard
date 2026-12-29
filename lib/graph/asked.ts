@@ -46,9 +46,26 @@ const NUMBER = `(?:\\d{1,2}|${Object.keys(NUMBER_WORDS).join('|')})`;
 // What may stand between a number and the thing counted, apart from the words of the products' names
 const DESCRIBING = 'chipped|cracked|broken|damaged|new';
 
-// A share of something, with no line or count that code could work out
-const SHARE =
-    /\b(half|partial(ly)?|part of (the|my|this|that) (order|money|price|refund|amount|cost|payment)|part refund|some of|a few|a couple|portion|percent|(the|price) difference(?! between)|discount|parcial(mente)?|la mitad|una parte|parte del (pedido|dinero|importe|reembolso)|algun[oa]s|unos cuantos|(la diferencia|diferencia de precio)(?! entre)|descuento)\b|%|\b1\/2\b/;
+// A share of something, or a fee, with no line or count that code could work out. "a bit chipped" and
+// "damaged in shipping" are neither.
+const SHARE = new RegExp(
+    [
+        '\\b(half|partial(ly)?|part of (the|my|this|that) (order|money|price|refund|amount|cost|payment)|part refund|some of|a few|a couple|portion|percent|(the|price) difference(?! between)|discount)\\b',
+        '\\b(parcial(mente)?|la mitad|una parte|parte del (pedido|dinero|importe|reembolso)|algun[oa]s|unos cuantos|(la diferencia|diferencia de precio)(?! entre)|descuento)\\b',
+        '%|\\b1/2\\b',
+        '\\ba (third|quarter)\\b(?![ -](time|floor|of an hour))',
+        '\\b(un tercio|(tercera|cuarta) parte|un cuarto del? (precio|dinero|importe|pedido))\\b',
+        '\\b(some (of my |of the )?money|a (little|bit) (of (the |my )?(money|refund|price)|back)|compensat(e|ed|ion)|compensacion|compensar\\w*|algo de(l| mi)? dinero)\\b',
+        '\\b(shipping|delivery|postage) (fees?|costs?|charges?|money|refund)\\b',
+        '\\b(refund(ing)?|money back|reimburse)( me)?( (for|on|of))?( (the|my))? (shipping|delivery|postage)\\b',
+        '\\b(paid (for|in)|cost of) (the )?(shipping|delivery|postage)\\b',
+        '\\b(gastos|costes?|costos?) de envio\\b',
+        '\\b(reembols\\w*|devol\\w*|devuel\\w*|dinero)( del?)?( (el|los|mi|mis))? envio\\b',
+    ].join('|'),
+);
+// A currency that is left once the sums in figures were read: a sum in words, as in "twenty dollars"
+const MONEY_WORDS =
+    /[$€£]|\b(dollars?|bucks|quid|cents|dolar(es)?|euros?|pounds?|pesos?|libras?|centavos?|centimos?|usd|eur|gbp)\b/;
 
 // Ways to ask for the order as a whole. "orderid" stands for an order number.
 const WHOLE = [
@@ -88,7 +105,8 @@ const WHICH_AFTER = /^ (that|which|que|rot[oa]s|danad[oa]s|rajad[oa]s|astillad[o
 // Words that leave something out of what is asked for, or keep it
 const LEAVES_OUT = new RegExp(
     [
-        '\\b(except|excluding|exception of|apart from|other than|but not|instead of|minus|excepto|salvo)\\b',
+        '\\b(except|excluding|exception of|apart from|aside from|besides|other than|but not|not including|not counting|without|instead of|minus|excepto|salvo)\\b',
+        '\\b(sin (el|la|los|las|un|una|mi|mis)|sin (contar|incluir)|no incluy\\w*)\\b',
         '\\b(all|everything) but\\b',
         '\\b(order|orderid|thing) but (the|my|one|for)\\b',
         '\\bkeep(ing)?\\b(?! (me|us|in (touch|mind))\\b)',
@@ -181,6 +199,28 @@ function joinOf(between: string, order: Order): 'and' | 'comma' | null {
     return found.groups!.joined === ',' ? 'comma' : 'and';
 }
 
+// The lines that a request itself names, as in "money back for the shelf and one mug". An item that is
+// only spoken of may be one that is fine, or one that is kept.
+function linesAskedFor(text: string, mentions: Mention[], order: Order): Set<OrderLine> {
+    const request = new RegExp(
+        "(?<!(\\bnot|n't|\\bnever|\\bno)\\b[^.!?,;]{0,30})" +
+            '\\b(refund(ing)?|return(ing)?|send(ing)?( (it|them))? back|money back|reimburse|reembols\\w*|devolver(me)?|devolucion|dinero)' +
+            '( me)?( (for|on|of|de|del|por))?( (just|only|solo|solamente))?' +
+            '( (the|my|this|that|these|those|our|el|la|los|las|mi|mis|este|esta|estos|estas))?' +
+            `( (${describing(order)})){0,3} $`,
+    );
+    const named = new Set<OrderLine>();
+    let tied = false;
+    let end = 0;
+    for (const mention of mentions) {
+        const joined: boolean = tied &&joinOf(text.slice(end, mention.start), order) !== null;
+        tied = joined || request.test(text.slice(0, mention.start));
+        end = mention.end;
+        if (tied) for (const line of mention.lines) named.add(line);
+    }
+    return named;
+}
+
 // How many of each line the mentions ask for, or why that can't be told
 function countLines(text: string, mentions: Mention[], order: Order): Map<OrderLine, number> | string {
     // From the end, as a comma joins two items only in a list that "and" closes further on. A comma
@@ -216,9 +256,12 @@ function countLines(text: string, mentions: Mention[], order: Order): Map<OrderL
 
     const asked = new Map<OrderLine, number>();
     for (const [line, counts] of said) {
-        // "one of the mugs is chipped, refund the mug": the number that was said settles "the mug"
+        // "one of the mugs is chipped, refund the mug": a "one" that was said settles "the mug". Any other
+        // number may be how many were bought, as in "I got both mugs, refund the chipped mug".
         const numbers = [...counts].filter((count) => count !== null);
-        if (numbers.length !== 1) return `It can’t be told how many of the ${line.name} are meant.`;
+        if (numbers.length !== 1 || (counts.has(null) && numbers[0] !== 1)) {
+            return `It can’t be told how many of the ${line.name} are meant.`;
+        }
         asked.set(line, numbers[0]);
     }
     return asked;
@@ -237,9 +280,7 @@ export function askedRefund(ticket: string, order: Order, language = 'en'): Aske
     // The sums of money are compared with the answer at the end, and their figures count nothing
     const sums = [...readAmounts(text)];
     for (const [, shown] of sums) text = text.replaceAll(shown, ';');
-    if (new RegExp(`\\b${NUMBER} (dollars?|bucks|dolares|euros?|pounds?)\\b`).test(text)) {
-        return unclear('It names a sum of money in words.');
-    }
+    if (MONEY_WORDS.test(text)) return unclear('It names a sum of money that can’t be read.');
     text = text.replace(NOT_A_COUNT, ';');
 
     const units = unitsOf(order.lines);
@@ -286,8 +327,11 @@ export function askedRefund(ticket: string, order: Order, language = 'en'): Aske
         if (mentions.length) {
             const counted = countLines(text, mentions, order);
             if (typeof counted === 'string') return unclear(counted);
-            if (asksAll && order.lines.some((line) => counted.get(line) !== line.quantity)) {
-                return unclear('It asks for the whole order and for a part of it.');
+            const isPart = order.lines.some((line) => counted.get(line) !== line.quantity);
+            if (asksAll && isPart) return unclear('It asks for the whole order and for a part of it.');
+            const named = isPart ? linesAskedFor(text, mentions, order) : null;
+            if (named && [...counted.keys()].some((line) => !named.has(line))) {
+                return unclear('It speaks of an item without asking for a refund of it.');
             }
             asked = counted;
         } else if (!asksAll) {
