@@ -16,6 +16,16 @@ The name and description on the home page are in `site.json`. CI (`.github/workf
 runs lint, the tests and the build on every pull request, with the Node version in `.nvmrc`.
 How changes are made here: `AGENTS.md`.
 
+## The support graph
+
+`lib/graph/` takes a ticket through rules, sort, look up, policy, draft and check, and ends with a
+reply, a proposed refund or cancellation that waits for approval, or a person. To run one ticket and
+see each step (the side is `cloud` unless you say `mini`; the settings are under Models):
+
+```sh
+npm run ticket -- "Where is order A1036?" --side mini
+```
+
 ## Models
 
 `lib/model.ts` calls OpenRouter for the cloud and Ollama for the mini. Its settings are environment

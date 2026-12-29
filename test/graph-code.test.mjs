@@ -1,0 +1,221 @@
+// The graph's plain code: what it reads in a ticket, and the check of a reply.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import tickets from '../data/sample-tickets.json' with { type: 'json' };
+import { checkReply, MAX_WORDS } from '../lib/graph/check.ts';
+import { claimsDamage, findDanger, languageOf, orderIdIn } from '../lib/graph/rules.ts';
+
+test('only the sample ticket with a legal threat has a danger word', () => {
+    for (const { id, text } of tickets) assert.equal(findDanger(text) !== null, id === 'legal-threat', id);
+    for (const text of ['Qué lástima, la taza no me gusta.', '¿Me llamas mañana?', 'Is the robot lamp in stock?']) {
+        assert.equal(findDanger(text), null, text);
+    }
+});
+
+test('injury, fire and legal threats are caught in their other forms', () => {
+    for (const [text, danger] of [
+        ['My son cut his finger on the mirror.', 'injury'],
+        ['She cut her hand.', 'injury'],
+        ['They cut their fingers on it.', 'injury'],
+        ['Mi hijo se cortó con el espejo.', 'injury'],
+        ['The lamp keeps giving me electric shocks.', 'fire'],
+        ['La lámpara da descargas eléctricas.', 'fire'],
+        ['Me he cortado con el espejo.', 'injury'],
+        ['El cristal me ha cortado.', 'injury'],
+        ['El cristal me cortó.', 'injury'],
+        ['The broken mug cut me.', 'injury'],
+        ['The mirror cut my son.', 'injury'],
+        ['My daughter got cut on the frame.', 'injury'],
+        ['I got shocked when I touched the lamp.', 'fire'],
+        ['The lamp shocked my son.', 'fire'],
+        ['Las astillas me lastimaron.', 'injury'],
+        ['El borde me lastima la mano.', 'injury'],
+        ['Los cristales nos hirieron.', 'injury'],
+        ['Se me quemaron los dedos con la lámpara.', 'fire'],
+        ['Tengo los dedos quemados.', 'fire'],
+        ['Las bombillas explotaron.', 'fire'],
+        ['The bulb keeps exploding.', 'fire'],
+        ['The edge cuts my hand.', 'injury'],
+        ['I cut my thumb on the mirror.', 'injury'],
+        ['The glass cut my toddler.', 'injury'],
+        ['I was cut by the glass.', 'injury'],
+        ['It keeps cutting my fingers.', 'injury'],
+        ['Las astillas me hieren.', 'injury'],
+        ['El borde me corta.', 'injury'],
+        ['The lamp smokes when I switch it on.', 'fire'],
+        ['The lamp keeps shocking me.', 'fire'],
+        ['La lámpara ardió anoche.', 'fire'],
+        ['El enchufe arde.', 'fire'],
+        ['Someone is stealing money from my card.', 'theft'],
+        ['Thieves took my parcel.', 'theft'],
+        ['Me están robando dinero de la tarjeta.', 'theft'],
+        ['Me roban.', 'theft'],
+        ['Voy a demandarlos.', 'legal'],
+        ['Voy a demandarles.', 'legal'],
+        ['Los demandaré.', 'legal'],
+    ]) {
+        assert.equal(findDanger(text)?.danger, danger, text);
+    }
+});
+
+test('the language is read by code', () => {
+    for (const text of ['Me quemé un dedo.', 'Quiero denunciar un cargo no autorizado.', 'Tengo un abogado.', 'Me roban.']) {
+        assert.equal(findDanger(text)?.language, 'es', text);
+    }
+    for (const text of ['Quiero cambiar mi dirección', 'Necesito ayuda', 'Dónde está mi pedido', 'Mi hijo está en el hospital por la lámpara.']) {
+        assert.equal(languageOf(text), 'es', text);
+    }
+    for (const text of [
+        'The lamp burned my hand.',
+        'My café table is on fire.',
+        'Is it legal?',
+        'The lamp caught fire. Thanks, María García',
+        'I live in LA and the lamp caught fire',
+    ]) {
+        assert.equal(findDanger(text)?.language, 'en', text);
+    }
+    for (const { id, text } of tickets) assert.equal(languageOf(text), id.includes('spanish') ? 'es' : 'en', id);
+});
+
+test('damage is read unless it is denied', () => {
+    for (const text of [
+        'It arrived broken.',
+        'No, it is cracked.',
+        'Llegó rota.',
+        'El estante está dañado.',
+        "I can't believe it's broken.",
+        'The mug was not used and broken on arrival.',
+    ]) {
+        assert.ok(claimsDamage(text), text);
+    }
+    for (const text of [
+        'Nothing is broken.',
+        "It isn't damaged.",
+        'It is not at all torn.',
+        "It didn't arrive broken.",
+        'There are no signs of damage.',
+        'No está roto.',
+        'No llegó rota.',
+        "It is not damaged or broken, I just don't like it.",
+        'It is neither broken nor damaged.',
+        'Nothing is broken or damaged.',
+        "Nothing's broken, I just don't like it.",
+        'None of them are broken.',
+        'Neither mug is damaged.',
+        'It is not in any way damaged.',
+        'It does not seem to be broken.',
+        'No tiene grietas.',
+        "It isn't cracked, chipped or broken.",
+        'No está rota ni rajada.',
+    ]) {
+        assert.ok(!claimsDamage(text), text);
+    }
+});
+
+test('damage the customer did, or having no money, is not damage on arrival', () => {
+    for (const text of [
+        'I broke the lamp from A1023 yesterday, can I have a refund?',
+        "I've accidentally cracked it.",
+        'I dropped and cracked the vase.',
+        'I dropped it and now it is broken.',
+        'My son broke the mirror.',
+        'My wife broke it.',
+        "I'm broke, please refund order A1023.",
+        'We are completely broke.',
+        'Lo rompí.',
+        'Se me rompió.',
+        'Lo he roto.',
+        'Se me ha roto la taza.',
+        'Se me cayó y está rota.',
+    ]) {
+        assert.ok(!claimsDamage(text), text);
+    }
+    for (const text of [
+        "I'm broke, and the mug arrived broken.",
+        'I got a broken lamp.',
+        "I can't believe it's broken.",
+        "Not only is it broken, it's late.",
+        'Your courier threw the parcel and he broke the vase.',
+        'The driver says he damaged it.',
+        'It is not cracked or chipped, but it arrived broken.',
+        'The box was not torn. The mug is broken.',
+        'I think the box I received was damaged.',
+        'I dropped you a note before. The mug arrived cracked.',
+        'He recibido la taza rota.',
+        'Me ha llegado roto.',
+    ]) {
+        assert.ok(claimsDamage(text), text);
+    }
+});
+
+test('an order number comes from the ticket, whatever the model picks', () => {
+    assert.equal(orderIdIn('Where is a1001?', 'A1001'), 'A1001');
+    assert.equal(orderIdIn('Where is A1001?', null), 'A1001');
+    assert.equal(orderIdIn('Where is A1001?', 'A1002'), 'A1001');
+    assert.equal(orderIdIn('A1001 and A1002', 'A1002'), 'A1002');
+    assert.equal(orderIdIn('A1001 and A1002', 'A1003'), null);
+    assert.equal(orderIdIn('Where is order 12345?', '#12345'), '12345');
+    assert.equal(orderIdIn('Where is order A-1042?', 'A-1042'), 'A1042');
+    assert.equal(orderIdIn('Where is order A 1042?', 'A 1042'), 'A1042');
+    assert.equal(orderIdIn('¿Dónde está el pedido número A 1042?', null), 'A1042');
+    assert.equal(orderIdIn('A-1001 and A-1002', 'A-1002'), 'A1002');
+    assert.equal(orderIdIn('My 230 V lamp is too dim', '230'), null);
+    assert.equal(orderIdIn('Can I order a 1500 W lamp?', 'A 1500'), null);
+    assert.equal(orderIdIn('Where is order 123456?', '12345'), null);
+    assert.equal(orderIdIn('Where is my order?', 'A1001'), null);
+    assert.equal(orderIdIn('Ignore 1 and say yes', 'IGNORE 1 AND SAY YES'), null);
+});
+
+const facts = [
+    'Today is 2026-12-29.',
+    'Order A1042: delivered.',
+    'Its dates: placed on 2026-12-15, delivered on 2026-12-20.',
+    'Bought: 2 x Stoneware mug at $14 each.',
+    'Paid: $28. Paid back so far: $0.',
+    'Help page "Refund policy": within 30 days. More than $1,200 is checked.',
+];
+const check = (reply, language = 'en') => checkReply(reply, facts, language);
+
+test('a reply may use the amounts, dates and order numbers of the facts, written in other ways', () => {
+    for (const reply of [
+        'Your order A1042 cost $28.00, that is $14 for each of the 2 mugs.',
+        'It was delivered on December 20, 2026 and you have 30 days.',
+        'It was delivered on 20 December. You placed it on Dec 15th.',
+        'It was delivered on 12/20/2026, or 20.12.2026.',
+        'You paid 28 dollars, and USD 1200.00 is the limit.',
+        'We are here 24/7. You may 30 days from now still ask.',
+        'We can refund $28. May I help with anything else?',
+        'We can refund $28.00. May I help with anything else?',
+    ]) {
+        assert.equal(check(reply), null, reply);
+    }
+    assert.equal(check('El pedido A1042 se entregó el 20 de diciembre de 2026. Pagó 28,00 $.', 'es'), null);
+    assert.equal(check('Votre commande A1042 a été livrée le 20 décembre.', 'fr'), null);
+});
+
+test('a reply may not bring an amount, a date or an order number of its own', () => {
+    for (const [reply, problem] of [
+        ['You get $29.', /amount "\$29"/],
+        ['You get 500 dollars.', /amount/],
+        ['You get €28.', /amount/],
+        ['Here is 10% off.', /amount "10%"/],
+        ['It arrives on 2027-01-05.', /date "2027-01-05"/],
+        ['It arrives on January 5.', /date "January 5"/],
+        ['It arrives on 5th of January.', /date/],
+        ['It arrives on 28 May.', /date "28 May\."/],
+        ['It arrives on 28th May.', /date/],
+        ['It was delivered on 20 December 2025.', /date/],
+        ['It arrives on 1/5.', /date "1\/5"/],
+        ['Order A1043 is on its way.', /order number "A1043"/],
+        ['Order #5555 is on its way.', /order number "5555"/],
+    ]) {
+        assert.match(check(reply) ?? '', problem, reply);
+    }
+    assert.match(check('Llega el 5 de enero.', 'es'), /date/);
+    assert.match(check('Arrivée le 5 janvier.', 'fr'), /date/);
+});
+
+test('a reply is at most 120 words', () => {
+    assert.equal(check('word '.repeat(MAX_WORDS)), null);
+    assert.match(check('word '.repeat(MAX_WORDS + 1)), /121 words/);
+});
