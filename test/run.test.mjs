@@ -4,6 +4,7 @@ import { MemorySaver } from '@langchain/langgraph';
 import { HOLDING_REPLY } from '../lib/graph/index.ts';
 import { CHECK_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
 import { createModel, sideSettings } from '../lib/model.ts';
+import { pathOf } from '../lib/progress.ts';
 import { carryOut } from '../lib/run.ts';
 import { createFileShop } from '../lib/shop.ts';
 import { createStore, LeaseLost, MAX_CLAIMS } from '../lib/store.ts';
@@ -36,10 +37,10 @@ function fakeModel(before = () => {}) {
     };
 }
 
-async function setup() {
+async function setup(text = TICKET) {
     const db = fakeStoreDatabase();
     const store = createStore(db);
-    const ticket = await store.createTicket({ text: TICKET, visitorId: 'visitor' });
+    const ticket = await store.createTicket({ text, visitorId: 'visitor' });
     const run = await store.createRun(ticket.id, { side: 'cloud', model: 'm' });
     const checkpointer = new MemorySaver();
     const claim = () => store.claim({ runId: run.id, holder: 'worker', leaseSeconds: 60 });
@@ -280,4 +281,18 @@ test('a run given up after its change was made says so, and keeps what it used',
     assert.deepEqual([done.tokensIn, done.tokensOut, done.costUsd], [30, 15, 0.003]);
     assert.equal(db.changes.length, 1);
     assert.equal(db.tickets.get(ticket.id).status, 'closed');
+});
+
+test('a run given up after its handoff was saved shows why it was given up', async () => {
+    const { db, store, run, claim, go } = await setup('My kettle caught fire.');
+    for (let tries = 0; tries < MAX_CLAIMS; tries++) {
+        await assert.rejects(go(await claim(), fakeModel(), { store: unfinishing(store) }), /stopped/);
+        db.pass(61);
+    }
+    assert.equal(await claim(), undefined);
+    const done = await store.findRun(run.id);
+    assert.deepEqual(done.steps.map((step) => step.name), ['rules', 'handoff', 'handoff']);
+    const drawn = pathOf(done).filter((node) => node.name === 'handoff');
+    assert.equal(drawn.length, 1);
+    assert.match(drawn[0].step.result, /^Gave up after 5 tries/);
 });
