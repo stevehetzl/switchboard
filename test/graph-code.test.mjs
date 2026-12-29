@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import tickets from '../data/sample-tickets.json' with { type: 'json' };
 import { checkReply, MAX_WORDS } from '../lib/graph/check.ts';
-import { claimsDamage, findDanger, languageOf, orderIdIn } from '../lib/graph/rules.ts';
+import { claimsDamage, findDanger, findOrderChange, languageOf, orderIdIn } from '../lib/graph/rules.ts';
 
 test('only the sample ticket with a legal threat has a danger word', () => {
     for (const { id, text } of tickets) assert.equal(findDanger(text) !== null, id === 'legal-threat', id);
@@ -75,6 +75,79 @@ test('the language is read by code', () => {
         assert.equal(findDanger(text)?.language, 'en', text);
     }
     for (const { id, text } of tickets) assert.equal(languageOf(text), id.includes('spanish') ? 'es' : 'en', id);
+});
+
+test('only the sample ticket about an address asks to change an order', () => {
+    for (const { id, text } of tickets) assert.equal(findOrderChange(text) !== null, id === 'change-address', id);
+});
+
+test('a request to change the address or the items of an order is read', () => {
+    for (const [text, change, language] of [
+        ["I've moved. Can you change the delivery address on order A1048?", 'address', 'en'],
+        ['Please update my shipping address before you send it.', 'address', 'en'],
+        ['I need to change the address.', 'address', 'en'],
+        ['The address on order A1045 is wrong.', 'address', 'en'],
+        ['I gave you the wrong address.', 'address', 'en'],
+        ['Can the address for A1045 be changed?', 'address', 'en'],
+        ['How do I change the address on order A1045?', 'address', 'en'],
+        ['Can I change the address of A1045?', 'address', 'en'],
+        ['Could you send it to a different address?', 'address', 'en'],
+        ['Please deliver my order to my office instead.', 'address', 'en'],
+        ['Can I change the address on my order?', 'address', 'en'],
+        ['¿Puedo cambiar la dirección de mi pedido?', 'address', 'es'],
+        ['Please add one more mug to order A1042.', 'items', 'en'],
+        ['Can you remove the cushion from my order?', 'items', 'en'],
+        ['I want to change the colour on order A1047.', 'items', 'en'],
+        ['Can you change my order? I picked the small one.', 'items', 'en'],
+        ['Could you swap the oak shelf in my order for the walnut one?', 'items', 'en'],
+        ['I ordered the blue mug. Please send the green one instead.', 'items', 'en'],
+        ['He puesto mi dirección antigua en el pedido A1045. ¿Pueden cambiarla?', 'address', 'es'],
+        ['Cambien la dirección de envío, por favor.', 'address', 'es'],
+        ['Me he equivocado de dirección.', 'address', 'es'],
+        ['La dirección de envío está mal.', 'address', 'es'],
+        ['Envíenlo a otra dirección.', 'address', 'es'],
+        ['Quiero añadir una taza al pedido A1042.', 'items', 'es'],
+        ['¿Pueden quitar el cojín de mi pedido?', 'items', 'es'],
+        ['Quiero cambiar el color de mi pedido.', 'items', 'es'],
+        ['Cambien la taza azul del pedido A1042 por una verde.', 'items', 'es'],
+    ]) {
+        const found = findOrderChange(text);
+        assert.equal(found?.change, change, text);
+        assert.equal(found?.language, language, text);
+    }
+});
+
+test('a question about how a change works, and other changes, are not requests to change an order', () => {
+    for (const text of [
+        'How do I change my delivery address?',
+        'How does changing an address work?',
+        'Can I change the address after I have ordered?',
+        'Is it possible to use a different address?',
+        'What happens if I give the wrong address?',
+        'Do you deliver to other addresses, such as an office?',
+        '¿Cómo puedo cambiar la dirección de envío?',
+        '¿Se puede cambiar la dirección de un pedido?',
+        'How do I change the email address on my account?',
+        'Please change my email address.',
+        'Quiero cambiar mi dirección de correo.',
+        'What is your address?',
+        'Where is my order A1041? Please update me on my order.',
+        'Can I get an update on my order?',
+        'Has there been any change on order A1041?',
+        "I've changed my mind about the wool throw from order A1017.",
+        'Please cancel order A1049, I picked the wrong colour.',
+        'Can I change the bulb in the lamp from order A1031?',
+        'Does the lamp change colour?',
+        'How do I change the address on my order?',
+        'Please send the money for my order to my other card instead.',
+        'Can I exchange the mug from my order for a refund?',
+        'I want to change my password to check on my order.',
+        'My order A1023 arrived cracked. I would like my money back.',
+        'He cambiado de opinión sobre el pedido A1017.',
+        '¿Dónde está mi pedido? No ha habido ningún cambio.',
+    ]) {
+        assert.equal(findOrderChange(text), null, text);
+    }
 });
 
 test('damage is read unless it is denied', () => {

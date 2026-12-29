@@ -16,8 +16,9 @@ Decided by the owner:
   where it runs. The model client, the shop, the clock and the checkpointer are passed in.
 - **Two places run it:** a Vercel function for cloud tickets, and a worker on the Mac mini, under pm2, for
   mini tickets. The worker only calls out; nothing at home is open to the internet.
-- **Models only sort, write and help check.** Plain code looks things up, applies the refund policy and
-  catches danger words before any model runs.
+- **Models only sort, write and help check.** Plain code looks things up, applies the refund policy, and
+  catches danger words and requests to change an order's address or items before any model runs. Those
+  tickets go to a person.
 - **One model client** for OpenRouter (cloud) and Ollama (mini). `qwen3.5:9b` on both sides to start,
   with thinking off. Requests to OpenRouter always send `data_collection: "deny"`.
 - **One Postgres database**, on Neon, holds the queue, the switch, the shop, the results and LangGraph's

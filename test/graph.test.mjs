@@ -208,6 +208,29 @@ test('a danger word sends the ticket to a person before any model runs', async (
     }
 });
 
+test('a request to change an address or items goes to a person, whatever the sort would answer', async () => {
+    const asks = {
+        en: [sample('change-address'), 'Please add one more mug to order A1042.'],
+        es: ['Quiero cambiar la dirección del pedido A1045.'],
+    };
+    for (const [language, list] of Object.entries(asks)) {
+        for (const ticket of list) {
+            // A sort that misses it, as the mini's did: it is never asked
+            const { state, kinds, names } = await run(ticket, {
+                sort: sorted('shipping', 'A1045'),
+                drafts: ['Write to us with your order number.'],
+                checks: [pass],
+            });
+            assert.equal(state.outcome, 'person', ticket);
+            assert.equal(state.reply, HOLDING_REPLY[language], ticket);
+            assert.equal(state.proposal, null, ticket);
+            assert.deepEqual(kinds, [], ticket);
+            assert.deepEqual(names, ['rules', 'handoff'], ticket);
+            assert.match(state.steps.at(-1).result, /Asks to change the (address|items)/, ticket);
+        }
+    }
+});
+
 test('a draft that fails the check in code is written again, without asking the model check', async () => {
     const good = 'A refund of $28 waits for approval.';
     const { state, model, kinds, names } = await run(sample('refund-allowed'), {

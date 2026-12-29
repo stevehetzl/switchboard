@@ -1,5 +1,6 @@
-// What code reads in a ticket before, and instead of, a model: danger words, a claim of damage and
-// order numbers. English and Spanish. The words are matched without accents or capitals.
+// What code reads in a ticket before, and instead of, a model: danger words, a request to change an
+// order, a claim of damage and order numbers. English and Spanish. The words are matched without
+// accents or capitals.
 
 export type Danger = 'injury' | 'fire' | 'legal' | 'theft';
 
@@ -32,6 +33,102 @@ const ENGLISH =
 // These two count once each, however often they come. Not "é", which is in "café" too.
 const SPANISH_MARKS = [/[¿¡]/, /[áíóúñ]/];
 const SPANISH = /\b(el|la|los|las|un|una|unos|unas|es|fue|esta|nos|muy|pero|para|quiero|quisiera|queria|necesito|tengo|puedo|donde|cuando|pedido|dinero|lampara|taza|mi|mis|se|que|con|del|por|hola|gracias|estoy|voy|han)\b/g;
+
+// A request to change the address or the items of an order, which only a person can do. The sort is
+// asked for it too (prompts.ts), for the wordings that these miss.
+type Change = 'address' | 'items';
+
+export interface ChangeRequest {
+    change: Change;
+    language: 'en' | 'es';
+    // What was found, as it is written here: without accents or capitals
+    words: string;
+}
+
+// A word between two parts of a request. Punctuation ends it, and so does a word that starts another
+// thought, as in "change my password to check on my order".
+const WORD = String.raw`(?!(?:to|and|but|so|because)\b)[\w'#$-]+`;
+const upTo = (most: number) => `(?: +${WORD}){0,${most}}?`;
+const some = (most: number) => `(?: +${WORD}){1,${most}}?`;
+
+// An address that a parcel goes to, and not an email, web or IP address
+const ADDRESS = String.raw`(?<!\b(?:e-?mail|web|ip) )address(?:es)?\b`;
+const DIRECCION = String.raw`(?:direccion|domicilio)\b(?! (?:de (?:correo|e-?mail)|del correo|electronic|ip\b|web\b))`;
+const ORDER = String.raw`(?:(?:my|the|this|that|our)(?: +\w+)? +order\b|order +#?a[- ]?\d{4}\b)`;
+const VERB = '(?:chang(?:e|ed|es|ing)|amend(?:ing)?|modify(?:ing)?|edit(?:ing)?)';
+const CAMBIAR = String.raw`(?:cambi(?:a\w*|e[ns]?|o)|modifi[cq]\w+|corr(?:eg|ig|ij)\w+|actuali[zc]\w+)`;
+
+const ADDRESS_CHANGES = {
+    en: [
+        String.raw`\b(?:${VERB}|updat(?:e|ed|ing)|switch(?:ing)?)${upTo(4)} +${ADDRESS}`,
+        // Without "the" or "my", "correct address" is about the right one
+        String.raw`\b(?:correct|fix)(?:ing)? +(?:the|my|our|this|that)${upTo(3)} +${ADDRESS}`,
+        String.raw`\b(?:wrong|incorrect|old|previous|new|different|another|other) +(?:(?:delivery|shipping|postal|home|street|work) +)?${ADDRESS}`,
+        String.raw`\b${ADDRESS}(?: +(?:on|for|of|in)${upTo(3)})?(?: +(?:is|was|i gave(?: you)?))? +(?:wrong|incorrect|out of date)\b`,
+        String.raw`\b${ADDRESS}${upTo(5)} +(?:be|needs?) +(?:chang|updat|correct)(?:ed|ing)\b`,
+        String.raw`\b(?:send|ship|deliver|post|forward)${upTo(5)} +to +(?:(?:a|my|our) +)?(?:new|different|another) +(?:flat|house|home|office|apartment|place)\b`,
+        String.raw`\b(?:send|ship|deliver)${upTo(5)} +to +(?:(?:the|my|our) +)?(?:flat|house|home|office|apartment|work|neighbou?r(?:'s)?|\d+)\b${upTo(4)} +instead\b`,
+        String.raw`\bre-?direct${upTo(3)} +(?:parcel|package|order|delivery|it)\b`,
+    ],
+    es: [
+        String.raw`\b${CAMBIAR}${upTo(4)} +${DIRECCION}`,
+        String.raw`\b(?:antigu[oa]|viej[oa]|nuev[oa]|otr[oa]) +${DIRECCION}`,
+        String.raw`\b${DIRECCION}(?: +de (?:envio|entrega))?(?: +(?:es|esta))? +(?:equivocad[oa]|incorrect[oa]|erronea|antigu[oa]|viej[oa]|anterior|nuev[oa]|mal)\b`,
+        String.raw`\b(?:equivo(?:c|qu)\w+ (?:de|en|con)(?: la| mi)?|mal(?: la| mi)) +${DIRECCION}`,
+    ],
+};
+// These are read only in a ticket that speaks of an order: "change the colour" may be about a lamp
+const ITEM_CHANGES = {
+    en: [
+        String.raw`\b(?:add|remove)${some(6)} +(?:to|from) +${ORDER}`,
+        String.raw`\btake${some(6)} +(?:off|out of) +${ORDER}`,
+        String.raw`\badd +(?:another|one more|a second|an extra|\d+ more)\b`,
+        String.raw`\b(?:${VERB}|swap|replace|switch)${some(6)} +(?:on|in) +${ORDER}`,
+        // "Update me on my order" asks for news, and so does "update the order status"
+        String.raw`\b(?:${VERB}|updat(?:e|ing)) +(?:(?:my|the|this|our) +order\b(?! +(?:status|page|history|tracking))|order +#?a[- ]?\d{4}\b)`,
+        String.raw`\b(?:${VERB}|updat(?:e|ing)|swap|switch) +(?:the|my|its) +(?:items?|quantity|colou?r|size|number of \w+)\b`,
+        // Not "exchange it for a refund"
+        String.raw`\b(?:swap|exchange)${some(5)} +for\b(?! +(?:(?:a|my|the) +)?(?:full +)?(?:refund|money))`,
+        String.raw`\bchange${some(4)} +(?:for|to) +(?:a|an|the)(?: +\w+)? +one\b`,
+        String.raw`\b(?:send|ship)${some(5)} +ones? +instead\b`,
+    ],
+    es: [
+        String.raw`\b(?:anad|agreg|quit|elimin)\w+${some(6)} +(?:al|del|en el|en mi|a mi|de mi) +pedido\b`,
+        String.raw`\b${CAMBIAR} +(?:el|mi|este) +pedido\b`,
+        String.raw`\b${CAMBIAR} +(?:el|la|los|las) +(?:color|talla|tamano|cantidad|articulos?|productos?)\b`,
+        String.raw`\bcambi\w+(?! de (?:opinion|idea))${some(7)} +por +(?:otr[oa]|un[oa]?)\b`,
+    ],
+};
+
+const SPEAKS_OF_ORDER = /\b((my|the|this|our) order|(i|we)('ve| have)? ordered|(mi|el) pedido|he pedido)\b/;
+// A question about how a change works, or whether one can be made, is not a request to make one
+const HOW =
+    /\b(how (do|can|could|would|should|does)|how to|what happens (if|when)|do you (allow|let|offer|deliver|ship|accept)|if (i|we) (need|want|have)|como (puedo|se|hago|funciona)|que pasa si|si (quiero|necesito))\b/;
+const WHETHER = /\b((can|could|may) (i|we)|is (it|there a) (possible|way)|se puede|es posible|puedo)\b/;
+// But "Can I change the address on my order?" asks for it
+const OWN_ORDER = /\b((my|our) order|mi pedido)\b/;
+const isQuestion = (sentence: string) => HOW.test(sentence) || (WHETHER.test(sentence) && !OWN_ORDER.test(sentence));
+
+export function findOrderChange(ticket: string): ChangeRequest | null {
+    const text = folded(ticket);
+    const named = writtenOrderIds(ticket).length > 0;
+    // A sentence is taken as a question only while no order number is written
+    const sentences = text.split(/[.!?]+(?: |$)/).filter((sentence) => named || !isQuestion(sentence));
+    const kinds: [Change, typeof ADDRESS_CHANGES][] = [['address', ADDRESS_CHANGES]];
+    if (named || SPEAKS_OF_ORDER.test(text)) kinds.push(['items', ITEM_CHANGES]);
+    for (const [change, patterns] of kinds) {
+        for (const language of ['en', 'es'] as const) {
+            for (const pattern of patterns[language]) {
+                for (const sentence of sentences) {
+                    const found = new RegExp(pattern).exec(sentence);
+                    if (!found) continue;
+                    return { change, language: language === 'es' ? 'es' : languageOf(ticket), words: found[0] };
+                }
+            }
+        }
+    }
+    return null;
+}
 
 const DAMAGE =
     'damaged?|broken?|broke|crack(ed|s)?|chipped|shattered|smashed|torn|dented|defective|faulty|rot[oa]s?|danad[oa]s?|rajad[oa]s?|agrietad[oa]s?|grietas?|astillad[oa]s?|abollad[oa]s?|defectuos[oa]s?|rasgad[oa]s?';
