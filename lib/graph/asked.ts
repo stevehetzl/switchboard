@@ -105,24 +105,57 @@ const THE_ORDER =
 // The same in Spanish, where the verb may carry "me" or "nos"
 const ANULA = '(cancel|anul)(ar|a|e|en|o)(me|nos)?';
 const EL_PEDIDO = '( (mi|el|este|todo el|todo mi))?( ultimo)?( pedido( (numero|no\\.?))?( orderid)?| orderid)\\b';
-const CANCEL_WHOLE = [
+// Ways that say what is to be cancelled: the order, or everything
+const CANCEL_BY_NAME = [
     // "cancel order A1049", "cancel my whole order", "cancellation of the order", "order A1049 cancelled"
     `\\b${CANCEL_VERB}${THE_ORDER}`,
     `\\bcancell?ation (of|for|on)${THE_ORDER}`,
     '\\border( orderid)?( to be)? cancell?ed\\b',
+    `\\b${ANULA}${EL_PEDIDO}`,
+    `\\b((quiero|solicito|pido) )?((la|una) )?(cancelacion|anulacion) (de|del)${EL_PEDIDO}`,
+    '\\b(whole|entire) (order|thing)\\b',
+    '\\beverything\\b',
+    '\\btodo el pedido\\b',
+].join('|');
+// Ways that only point at it: what "it" is, the rest of the ticket says
+const CANCEL_BY_PRONOUN = [
     // "cancel it", and "please cancel" where the sentence ends there
     `\\b${CANCEL_VERB} it\\b( all\\b)?`,
     '\\bcancel(?=( please)?([.!?]|$))',
-    `\\b${ANULA}${EL_PEDIDO}`,
-    `\\b((quiero|solicito|pido) )?((la|una) )?(cancelacion|anulacion) (de|del)${EL_PEDIDO}`,
     '\\b(cancel|anul)(ar|a|e|en)(me|nos)?l[oa]\\b( todo\\b)?',
     '\\b(cancel|anul)(ar|a|e|en)(?=( por favor)?([.!?]|$))',
-    '\\b(whole|entire) (order|thing)\\b',
-    '\\beverything\\b',
     '\\ball of (it|them)\\b',
     '\\b(it|them) all\\b',
-    '\\btodo el pedido\\b',
 ].join('|');
+const CANCEL_WHOLE = `${CANCEL_BY_NAME}|${CANCEL_BY_PRONOUN}`;
+
+// Words that name no part of an order, in English and Spanish. Where a ticket only says "it", any other
+// word may be what "it" is, as in "the lid. Please cancel it." A word that is missing here only costs a
+// person a look, so no word for what could be a part of a product belongs here.
+const PLAIN_WORDS = [
+    // The request, and the order
+    'cancel\\w*|call(ing)?|off|order(ed)?|orderid|number|placed|made|bought|got|refund|money|back|full',
+    'address|colou?r|size|mistake|accident|wrong|changed?|mind|plans?|decided|longer|need(ed)?|want(ed)?',
+    'send|sent|shipped|about',
+    // Politeness
+    'hi|hello|hey|dear|please|thanks?|you|your|many|much|kind(ly)?|regards|cheers|sorry|ok',
+    // When
+    'today|yesterday|tonight|morning|afternoon|evening|day|week|month|hour|minute|moment',
+    'now|just|ago|already|earlier|before|after|soon|yet|still|again|immediately|asap|when',
+    // The rest of a plain sentence
+    "i|i'(d|m|ve|ll)|me|my|we|us|our|it|it's|this|that|the|a|an|and|or|but|so|because|as|if|all|any",
+    "of|on|in|at|to|for|from|with|by|not|no|don't|didn't|do|does|did|is|are|was|wasn't|am|be|been",
+    "have|has|had|can|could|would|will|won't|like|get|let|know|how|there|then|them|anymore|also|actually",
+    // Spanish
+    '(cancel|anul)\\w*|pedido|pedi(do)?|compre|comprado|hice|hecho|puse|acabo|hacer|numero|reembolso|dinero',
+    'direccion|color|equivoque|equivocad[oa]|equivocacion|error|cambie|cambiado|opinion|idea',
+    'hola|buen[oa]s?|dias?|tardes?|noches?|saludos|gracias|favor|disculpen|siento|muy|mal',
+    'hoy|ayer|anoche|manana|tarde|ahora|ya|antes|hace|todavia|aun|enviado',
+    'quiero|queria|quisiera|necesito|puedo|puede[n]?|he|hemos|ha|es|esta|este|yo|nos|mi|mis',
+    'el|la|las|lo|los|un|una|y|o|pero|porque|que|como|si|de|del|en|con|por|para|al|se',
+].join('|');
+const PLAIN_WORD = new RegExp(`^(${PLAIN_WORDS})$`);
+const isPlain = (text: string) => (text.match(/[\p{L}\d']+/gu) ?? []).every((word) => PLAIN_WORD.test(word));
 
 // What differs between asking for money back and asking to cancel
 interface Wording {
@@ -243,6 +276,29 @@ function narrowsCancel(rest: string, order: Order): boolean {
             `\\b(my|the|this|that|our) (?!(${adjective.slice(1, -1)}|orderid)\\b)\\w+ ${cancelled}`,
         ].join('|'),
     ).test(rest);
+}
+
+// Whether a cancellation may mean a thing that code doesn't know. The order's items are each written
+// as "|" in `rest`.
+function mayMeanUnknown(rest: string, order: Order): boolean {
+    // The words of an item's name are part of it: "the linen covers"
+    const marked = rest.replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
+
+    // With the order named, only a thing set right after it can be what is meant: "cancel order A1048,
+    // the lid"
+    const named = [...marked.matchAll(new RegExp(`(${CANCEL_BY_NAME})( please| por favor)?`, 'g'))];
+    const setAfter =
+        /^ ?([,:;.(]| -+| [–—]) ?((the|my|this|that|el|la|los|las|mi) ([\p{L}']+ ){0,2}[\p{L}']+)(?= ?([.!?;)]|$| please\b| por favor\b))/u;
+    if (named.length) {
+        return named.some(({ 0: phrase, index }) => {
+            const found = setAfter.exec(marked.slice(index + phrase.length));
+            return found !== null && !isPlain(found[2]);
+        });
+    }
+
+    // The items themselves, right after the verb, say what is meant too: "cancel both covers"
+    const items = `\\b(${CANCEL_VERB}|${ANULA})( (both|all|the two|ambos|ambas|los dos|las dos|todos|todas))?( of)?( (the|my|these|those|our|this|that|el|la|los|las|mi|mis))?( ${NUMBER})? \\|`;
+    return !new RegExp(items).test(marked) && !isPlain(marked);
 }
 
 // The words for the order's items where the ticket has them, each with what is said of how many
@@ -421,6 +477,7 @@ function read(ticket: string, order: Order, language: string, wording: Wording):
         if (!wording.parts && narrowsCancel(rest, order)) {
             return unclear('It asks to cancel something that code can’t read.');
         }
+        const marked = rest;
         rest = rest.replace(asWhole, ';');
         const both = units === 2 && rest.search(BOTH) >= 0;
         if (both) rest = rest.replace(BOTH, ';');
@@ -433,6 +490,11 @@ function read(ticket: string, order: Order, language: string, wording: Wording):
         const elsewhere = `\\b(${CANCEL_VERB}|${ANULA}) (the|my|this|that|these|those|el|la|los|las|mi|mis)\\b`;
         if (!wording.parts && new RegExp(`${elsewhere}(?!( (${describing(order)})){0,3} \\|)`).test(rest)) {
             return unclear('It asks to cancel something that code can’t read.');
+        }
+
+        // After the checks above, whose reasons say more
+        if (!wording.parts && mayMeanUnknown(marked, order)) {
+            return unclear('It may mean something that code can’t read.');
         }
 
         const asksAll = text.search(asWhole) >= 0 || both;

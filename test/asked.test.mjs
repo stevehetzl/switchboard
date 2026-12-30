@@ -412,6 +412,30 @@ test('a part of an order, or what code can’t tell, is not a cancellation of th
     await cancels('A1048', false, ['Bitte stornieren Sie meine Bestellung A1048.'], 'de');
 });
 
+test('a cancellation that may mean a thing that code doesn’t know is not of the whole order', async () => {
+    await cancels('A1048', false, [
+        'About order A1048: the lid. Please cancel it.',
+        'Order A1048, lid. Please cancel.',
+        'The lid on order A1048 is the wrong colour, cancel it.',
+        'The glass lid from A1048. Can you cancel it all?',
+        'Please cancel order A1048, the lid.',
+        'Please cancel my order (A1048): the glass lid.',
+        'Cancel order A1048. The lid.',
+    ]);
+    await cancels('A1048', false, ['La tapa del pedido A1048. Quiero cancelarlo.', 'Cancelen el pedido A1048, la tapa.'], 'es');
+    await cancels('A1049', false, ['The zips on the linen cushion covers from A1049. Please cancel them all.']);
+    // A request by name, or in plain words, is still of the whole order
+    await cancels('A1049', true, [
+        'I placed order A1049 today. Please cancel it.',
+        'Hi, I ordered by mistake and no longer need it. Please cancel it, thanks! A1049',
+        'The linen cushion covers on A1049: please cancel them all.',
+        'Please cancel order A1049, my mistake.',
+        'I changed my mind about order A1049. Please cancel it.',
+        'Order A1049 has not shipped yet. Can you cancel it?',
+        'Cancel order A1049. The kitchen is not ready for new things.',
+    ]);
+});
+
 test('the sample tickets and the test set ask to cancel the whole order where the policy is to allow it', async () => {
     const bookcase = samples.find((ticket) => ticket.id === 'cancel-order');
     await cancels('A1047', true, [bookcase.text]);

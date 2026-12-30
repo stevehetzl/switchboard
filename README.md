@@ -122,7 +122,9 @@ half of the money, the shipping fee, a plate of a set, a sum that is neither wha
 the items come to), the ticket goes to a person. A refund of a part is still the order's one refund.
 A cancellation is always of the whole order, and code reads in the same way whether the ticket asks
 for that: a request to cancel a part of an order, or one that code can't read as the whole of it, goes
-to a person.
+to a person. An order of several items may be asked for by "cancel it" alone, and "it" may then be a
+thing that code has no word for ("the lid. Please cancel it."), so such a ticket is proposed only when
+every word in it is one of the items' or on a list of plain words.
 
 ## Scoring a model
 

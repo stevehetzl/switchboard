@@ -57,7 +57,9 @@ Chosen while building, and not yet confirmed by the owner:
   whole. What code can't tell goes to a person. A refund of a part is the order's one refund.
 - **A cancellation is of the whole order only.** Code reads that the ticket asks for that, as it reads a
   refund's items. A request to cancel a part, or one that code can't tell, goes to a person; so does one
-  for several items that isn't in English or Spanish.
+  for several items that isn't in English or Spanish. For several items, a ticket that only says
+  "cancel it", naming neither the order nor the items in that request, goes to a person when it has a
+  word that is neither an item's nor on code's list of plain words.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.
