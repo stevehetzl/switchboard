@@ -77,6 +77,71 @@ test('the language is read by code', () => {
     for (const { id, text } of tickets) assert.equal(languageOf(text), id.includes('spanish') ? 'es' : 'en', id);
 });
 
+test('a ticket in a language that shares words with Spanish is not read as Spanish', () => {
+    for (const text of [
+        'Bonjour, je voudrais un remboursement pour les deux tasses de la commande A1042.',
+        'Gostaria de um reembolso para o pedido A1042, por favor.',
+        'Vorrei un rimborso per la mia ordinazione A1042, per favore.',
+        'La lampe est cassée.',
+        'Il y a un problème avec la lampe.',
+        'Onde está o meu pedido?',
+        'La sedia ha un difetto.',
+        'La lampada è rotta.',
+        'Però la roba non è arrivata.',
+        'Vull un reemborsament de la comanda A1042.',
+        'Es ist kaputt.',
+        'El paquet no ha arribat. Demano la devolució.',
+    ]) {
+        assert.equal(languageOf(text), 'en', text);
+    }
+    // With a word that the Spanish lists of dangers or order changes have too
+    for (const text of [
+        'La sedia ha preso fuoco, un incendio.',
+        "C'est une fraude.",
+        'Il y a eu un incendie.',
+        "Il n'y a pas eu d'incendie.",
+        'Y a une odeur, un incendie.',
+        'Isso é fraude.',
+        'Vou chamar a polícia.',
+        'Voglio modificare il domicilio per la consegna.',
+        'Quero alterar o domicílio do pedido A1045, corrigir o domicilio.',
+        'I will take you to a tribunal.',
+    ]) {
+        const found = findDanger(text) ?? findOrderChange(text);
+        assert.equal(found?.language, 'en', text);
+    }
+});
+
+test('a Spanish ticket is read as Spanish, short or with a name or a word of another language', () => {
+    for (const text of [
+        'Se rompió.',
+        'Llegó rota.',
+        'La lampara no funciona.',
+        'Mi pedido no ha llegado.',
+        'Se ha reembolsado.',
+        'Su pedido está cancelado.',
+        'Me lastimé con la estantería.',
+        'Quiero un reembolso.',
+        'Hola, soy João y quiero un reembolso de mi pedido.',
+        'Compré la taza "Pour Moi" y quiero devolverla, llegó rota.',
+        'Mi correo es ana@example.com y quiero saber dónde está mi pedido.',
+        'Reembolso del pedido A1042, por favor.',
+        'Solicito un reembolso del pedido A1042.',
+        'Está defectuoso.',
+    ]) {
+        assert.equal(languageOf(text), 'es', text);
+    }
+    // "fraude" is a word of the Spanish list, though it starts like the English one
+    for (const text of ['Es un fraude.', 'Esto es un fraude.', 'Son fraudes.', 'Es un cargo fraudulento.']) {
+        const alarm = findDanger(text);
+        assert.equal(alarm?.danger, 'theft', text);
+        assert.equal(alarm?.language, 'es', text);
+    }
+    for (const text of ['Fraud!', 'These are frauds.', 'A fraudulent charge.', 'Electrocuted!']) {
+        assert.equal(findDanger(text)?.language, 'en', text);
+    }
+});
+
 test('only the sample ticket about an address asks to change an order', () => {
     for (const { id, text } of tickets) assert.equal(findOrderChange(text) !== null, id === 'change-address', id);
 });

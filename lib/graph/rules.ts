@@ -22,8 +22,8 @@ const DANGER: [Danger, 'en' | 'es', RegExp][] = [
     ['fire', 'es', /\b(fuego|incendi\w+|en llamas|ard(e|en|er|ia|io|ieron|iendo|ido)|quem\w+|humo|chispas?|explot\w+|electrocut\w*|descargas? electricas?|cortocircuito)\b/],
     ['legal', 'en', /\b(lawyers?|attorneys?|solicitors?|lawsuit|legal|sue[ds]?|suing|court|small claims|police|trading standards)\b/],
     ['legal', 'es', /\b(abogad[oa]s?|demand(a\w*|o|en|emos)|denunci\w+|tribunal(es)?|juzgado|juicio|la corte|policia)\b/],
-    ['theft', 'en', /\b(steal(s|ing)?|stolen|stole|theft|thief|thieves|rob(s|bed|bing|bery)|fraud\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
-    ['theft', 'es', /\b(rob(o|a|an|ar|aron|ando|ad[oa]s?|arme|arnos)|ladron(es)?|fraude|fraudulent[oa]s?|estafa\w*|cargo no autorizado)\b/],
+    ['theft', 'en', /\b(steal(s|ing)?|stolen|stole|theft|thief|thieves|rob(s|bed|bing|bery)|fraud(?!(es?|ulent[oa]s?)\b)\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
+    ['theft', 'es', /\b(rob(o|a|an|ar|aron|ando|ad[oa]s?|arme|arnos)|ladron(es)?|fraudes?|fraudulent[oa]s?|estafa\w*|cargo no autorizado)\b/],
 ];
 // Common words of each language. The language with more of them is the ticket's, so that a name or "LA"
 // doesn't make an English ticket Spanish. A word of the English danger list can't tell: "hospital" and
@@ -33,6 +33,26 @@ const ENGLISH =
 // These two count once each, however often they come. Not "é", which is in "café" too.
 const SPANISH_MARKS = [/[¿¡]/, /[áíóúñ]/];
 const SPANISH = /\b(el|la|los|las|un|una|unos|unas|es|fue|esta|nos|muy|pero|para|quiero|quisiera|queria|necesito|tengo|puedo|donde|cuando|pedido|dinero|lampara|taza|mi|mis|se|que|con|del|por|hola|gracias|estoy|voy|han)\b/g;
+
+// French, Portuguese, Italian and Catalan share many of the words above ("la", "un", "para", "pedido"), so
+// those alone don't make a ticket Spanish. It also needs signs that are Spanish rather than theirs, and
+// more of them than it has signs of those languages.
+const ONLY_SPANISH =
+    /\b(el|los|las|unos|unas|(?<!\b(il |n'))y(?! a (une|des)\b)|muy|pero|quiero|quisiera|necesito|tengo|tiene|tienen|puedo|puede|pueden|estoy|voy|fue|ha \w+[ai]do|han|hemos|hay|donde|cuando|quien|ahora|hoy|ayer|ayuda|hola|gracias|buenos|buenas|usted|ustedes|yo|llego|llega|llegado|llegaron|recibi|recibido|hijo|hija|dinero|lampara|taza|tazas|rota|roto|rotas|rotos|cambiar(l[oa]s?)?|cambien|cancelen|envien|del pedido|defectuos[oa]s?|mi (pedido|direccion|dinero)|su (pedido|reembolso)|\w+cion|\w+ciones)\b/g;
+// Letters and endings, read with their accents. Each counts once, however often it comes.
+const ONLY_SPANISH_WRITTEN = [
+    /[¿¡ñ]/,
+    /sión(?!\p{L})/u,
+    // "llegó", "rompí", "quería", "estantería"
+    /\p{L}{3}(ó|í|ías?)(?!\p{L})/u,
+    // "me quemé", "me lastimé"
+    /(?<!\p{L})me \p{L}{3,}é(?!\p{L})/u,
+];
+// Words of French, Portuguese, Italian and Catalan that are rare or not found in Spanish
+const OTHER =
+    /\b(je|j|bonjour|bonsoir|merci|est|pas|pour|avec|mon|ma|vous|nous|des|une|du|au|aux|ne|sont|suis|ai|il|elle|ils|ont|cette|voudrais|remboursement|rembourser|commande|lampe|tasse|tasses|feu|avocat|fuoco|preso|avvocato|advogado|um|uma|meu|meus|minha|minhas|voce|voces|obrigado|obrigada|ola|gostaria|quero|vou|nao|onde|ainda|chegou|ao|do|em|(?<!\.)com|isso|foi|estou|muito|dois|duas|nem|comprei|recebi|encomenda|gli|della|delle|dello|degli|nel|nella|sono|non|che|di|per|vorrei|ho|sto|mia|miei|mie|questo|questa|grazie|ciao|buongiorno|buonasera|ordine|ordinazione|rimborso|arrivato|arrivata|anche|tazza|tazze|lampada|rotta|amb|vull|meva|meves|comanda|plau|els|aquest|aquesta|paquet|arribat|demano|devolucio)\b/g;
+// Letters that Spanish doesn't have, counted once in all
+const OTHER_WRITTEN = /[àâãçèêëìîïòôõùûœ]/;
 
 // A request to change the address or the items of an order, which only a person can do. The sort is
 // asked for it too (prompts.ts), for the wordings that these miss.
@@ -153,7 +173,8 @@ export function findOrderChange(ticket: string): ChangeRequest | null {
                 for (const sentence of sentences) {
                     const found = new RegExp(pattern).exec(sentence);
                     if (!found) continue;
-                    return { change, language: language === 'es' ? 'es' : languageOf(ticket), words: found[0] };
+                    const reply = language === 'es' ? languageOfSpanishFind(ticket) : languageOf(ticket);
+                    return { change, language: reply, words: found[0] };
                 }
             }
         }
@@ -200,20 +221,40 @@ function folded(text: string): string {
     return plain(text).toLowerCase().replace(/\s+/g, ' ');
 }
 
-// Read by code, for a ticket that no model has read
-export function languageOf(ticket: string): 'en' | 'es' {
+// How much of a ticket reads as English, as Spanish and as another language
+function signs(ticket: string) {
     const text = folded(ticket);
     const written = ticket.normalize('NFC').toLowerCase();
     const count = (words: RegExp) => [...text.matchAll(words)].length;
-    const spanish = count(SPANISH) + SPANISH_MARKS.filter((mark) => mark.test(written)).length;
-    return spanish > count(ENGLISH) ? 'es' : 'en';
+    const marked = (marks: RegExp[]) => marks.filter((mark) => mark.test(written)).length;
+    return {
+        english: count(ENGLISH),
+        spanish: count(SPANISH) + marked(SPANISH_MARKS),
+        onlySpanish: count(ONLY_SPANISH) + marked(ONLY_SPANISH_WRITTEN),
+        other: count(OTHER) + marked([OTHER_WRITTEN]),
+    };
+}
+
+// Read by code, for a ticket that no model has read
+export function languageOf(ticket: string): 'en' | 'es' {
+    const { english, spanish, onlySpanish, other } = signs(ticket);
+    return spanish > english && onlySpanish > other ? 'es' : 'en';
+}
+
+// For a ticket in which a Spanish wording was found, as of a danger word. That is a sign of Spanish by
+// itself, so a short ticket needs no other: "Me quemé." But other languages have some of these words too.
+function languageOfSpanishFind(ticket: string): 'en' | 'es' {
+    const { english, spanish, onlySpanish, other } = signs(ticket);
+    return english > spanish || other > onlySpanish ? 'en' : 'es';
 }
 
 export function findDanger(ticket: string): Alarm | null {
     const text = folded(ticket);
     for (const [danger, language, words] of DANGER) {
         const found = words.exec(text);
-        if (found) return { danger, language: language === 'es' ? 'es' : languageOf(ticket), word: found[0] };
+        if (!found) continue;
+        const reply = language === 'es' ? languageOfSpanishFind(ticket) : languageOf(ticket);
+        return { danger, language: reply, word: found[0] };
     }
     return null;
 }
