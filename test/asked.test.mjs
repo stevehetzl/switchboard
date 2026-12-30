@@ -343,6 +343,23 @@ test('a thing added with "with" that code doesn’t know is not dropped', async 
         'Please refund the mug. With the lid, A1022.',
         'Quiero el reembolso de la taza con la tapa, pedido A1022.',
         'Quiero el reembolso de la taza del pedido A1022 con su tapa.',
+        'Please refund the mug with that lid, A1022',
+        'Please refund the mug with that glass lid, A1022',
+        'Please refund the mug with the (glass) lid, A1022',
+        'Please refund the mug with (the) lid, A1022',
+        'Please refund the mug with the "lid", A1022',
+        'Please refund the mug with the on/off switch, A1022',
+        'Please refund the mug with the on switch, A1022',
+        'Please refund the mug with 2 lids, A1022',
+        'Please refund the mug with the 2 year warranty, A1022',
+        'Please refund the mug with a crack with the lid, A1022',
+        'Please refund the mug with no handle with its lid, A1022',
+        'I got the mug with a crack with the lid. Please refund the mug, A1022.',
+        'Please refund the mug with the gift card, A1022',
+        'Please refund the mug with the card holder, A1022',
+        'Please refund the mug I paid for with the card holder, A1022',
+        'Please refund the mug I paid with my card with the lid, A1022',
+        'Quiero el reembolso de la taza con la tarjeta de regalo, pedido A1022.',
     ]);
     await unclear('A1042', ['Please refund one mug with the lid from A1042.']);
 });
@@ -362,6 +379,12 @@ test('a description of the item after "with" adds nothing to it', async () => {
         ['Please refund the mug to the account I paid with my credit card, A1022.', 1400, mug],
         ['Quiero el reembolso de la taza con una grieta, pedido A1022.', 1400, mug],
         ['Quiero el reembolso de la taza con el asa rota, pedido A1022.', 1400, mug],
+        ['Please refund the mug from A1022. I paid with cash.', 1400, mug],
+        ['Please refund the mug from A1022, I paid for it with my gift card.', 1400, mug],
+        ['I paid for the mug with my debit card. Please refund the mug, A1022.', 1400, mug],
+        ['Quiero el reembolso de la taza del pedido A1022, que pagué con tarjeta.', 1400, mug],
+        ['Please refund the mug from A1022. I am not happy with that.', 1400, mug],
+        ['Please refund the mug with the chipped handle (see my photo), A1022.', 1400, mug],
     ]);
 });
 

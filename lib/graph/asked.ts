@@ -354,14 +354,20 @@ const NEXT_SENTENCE = new RegExp(
 );
 // "With" and "con" add a thing, as in "the mug with the lid", and also describe the item, as in "the mug
 // with a crack". What follows one, to the end of its clause, is captured.
-const WITH = `(?: ?,)?(?: ?${BRACKET})? ?(?<![\\p{L}'-])(?:with|con)(?![\\p{L}'-])`;
+const WITH = `(?: ?,)? ?(?<![\\p{L}'-])(?:with|con)(?![\\p{L}'-])`;
+// A digit or "/" is part of a word: "2 lids", and "on/off", which is not the "on" that ends a clause
+const WORD = "[\\p{L}\\d'/-]";
 const ENDS_CLAUSE =
     'and|plus|or|but|because|since|as|that|which|who|so|if|when|for|from|in|on|at|to|please|thanks|thank|y|e|o|pero|porque|que|para|por|en|de|del|gracias';
-const WITH_PHRASE = `${WITH}((?: (?!(?:${ENDS_CLAUSE})(?![\\p{L}'-]))[\\p{L}'-]+)*)`;
+// A "that" right after "with" ends nothing, as in "with that lid"
+const WITH_PHRASE = `${WITH}((?: that(?!${WORD}))?(?: (?!(?:${ENDS_CLAUSE})(?!${WORD}))${WORD}+)*)`;
 const WITH_AFTER_ITEM = new RegExp(`${AFTER_ITEM}${WITH_PHRASE}`, 'gu');
 const WITH_LATER = new RegExp(WITH_PHRASE, 'gu');
-// A word for damage or for what is wrong, as in "with the chipped handle", or for what the customer paid
-// with, makes what follows "with" no added thing. No word for a thing that could be added belongs here.
+// What may be set around the words that follow "with", as in "with the (glass) lid", and the ";" that
+// stands for a sum or a time. They are taken out before those words are read.
+const AROUND = /(?: ?[()[\]"“”«»;])+ ?/g;
+// A word for damage or for what is wrong, as in "with the chipped handle", or a name that is only a way to
+// pay, makes what follows "with" no added thing. No word for a thing that could be added belongs here.
 const DESCRIPTION = new RegExp(
     '^(' +
         [
@@ -370,21 +376,36 @@ const DESCRIPTION = new RegExp(
             'grietas?|rajas?|rajaduras?|fisuras?|mellas?|golpes?|aranazos?|rasgunos?|rayon(es)?|abolladuras?|agujeros?',
             'manchas?|danos?|defectos?|desperfectos?|roturas?|fallos?|problemas?|calidad',
             '(rot|rajad|astillad|agrietad|desportillad|mellad|danad|rayad|manchad|abollad|torcid|suelt|defectuos)[oa]s?',
-            'card|paypal|visa|mastercard|cash|tarjeta|efectivo',
+            'paypal|visa|mastercard',
         ].join('|') +
         ')$',
 );
+// A card or cash may also be a thing that is added, as in "with the gift card". It is a means of payment
+// only right after a word for paying, as in "paid with my credit card".
+const PAID_WITH = /\b(paid|pay|paying|pago|pague|pagado|pagada|pagamos)( for)?( it|( (the|my|this|that))? \|+)? (with|con)$/;
+const MEANS = /^(card|cash|credit|debit|gift|tarjeta|efectivo)$/;
+// What follows "with" was cut off if it ends on one of these, with no item and no end of sentence next
+const DETERMINER = /(^| )(the|a|an|its|my|your|his|her|our|their|some|el|la|los|las|un|una|su|sus|mi|mis)$/;
+const WITH_AGAIN = /(?<![\p{L}'-])(?:with|con)(?![\p{L}'-])/u;
 // Words that are not plain ones, but go on with the sentence and name no thing
 const GOES_ON = /^(they|he|she|which|that's|there's|return(ing)?|give|issue|email|reply|contact|tell|estan|llego|llegaron)$/;
 // Plain words in a cancellation that, added to an item, ask for money that is not for it
 const FEE = /^(shipping|delivery|postage|envio)$/;
 
-// Whether what follows "with" adds no thing: it describes the item, says what the item has none of, or
-// has only plain words, as in "with thanks"
-function addsNothing(phrase: string): boolean {
-    const words = phrase.match(/[\p{L}'-]+/gu) ?? [];
-    if (words.some((word) => FEE.test(word))) return false;
-    return words[0] === 'no' || words.some((word) => DESCRIPTION.test(word)) || isPlain(phrase);
+// Whether what follows "with" adds no thing: it describes the item, says what the item has none of, says
+// what was paid with, or has only plain words, as in "with thanks"
+function addsNothing(match: RegExpExecArray): boolean {
+    const phrase = match.at(-1)!;
+    const end = match.index + match[0].length;
+    if (DETERMINER.test(phrase) && !/^ ?([.!?]|\||$)/.test(match.input.slice(end))) return false;
+    const paid = PAID_WITH.test(match.input.slice(0, end - phrase.length));
+    // Each "with" is judged on its own: "with a crack with the lid"
+    return phrase.split(WITH_AGAIN).every((part, i) => {
+        const words = part.match(/[\p{L}\d'-]+/gu) ?? [];
+        if (words.some((word) => FEE.test(word))) return false;
+        if (paid && i === 0 && isPlain(words.filter((word) => !MEANS.test(word)).join(' '))) return true;
+        return words[0] === 'no' || words.some((word) => DESCRIPTION.test(word)) || isPlain(part);
+    });
 }
 
 // Whether something that code doesn't know is added to an item: right after one, or further on in a
@@ -393,17 +414,18 @@ function addsNothing(phrase: string): boolean {
 function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
     // The words of an item's name are part of it: "and the narrow oak bookcase"
     const marked = bare(rest).replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
-    const asking = marked
-        .split(NEXT_SENTENCE)
-        .filter((sentence) => sentence.includes('|') && request.test(sentence))
-        .map((sentence) => sentence.slice(sentence.indexOf('|')));
-    const found = (right: RegExp, later: RegExp) =>
-        [...marked.matchAll(right), ...asking.flatMap((sentence) => [...sentence.matchAll(later)])].map(
-            (match) => match.at(-1)!,
-        );
+    const asking = marked.split(NEXT_SENTENCE).filter((sentence) => sentence.includes('|') && request.test(sentence));
+    // In a sentence that asks, only what comes after its first item is further on
+    const found = (right: RegExp, later: RegExp, tidy = (text: string) => text) => [
+        ...tidy(marked).matchAll(right),
+        ...asking.map(tidy).flatMap((text) => [...text.matchAll(later)].filter(({ index }) => index > text.indexOf('|'))),
+    ];
+    const unwrapped = (text: string) => text.replace(AROUND, ' ');
     return (
-        found(ADDED, ADDED_LATER).some((word) => FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word))) ||
-        found(WITH_AFTER_ITEM, WITH_LATER).some((phrase) => !addsNothing(phrase))
+        found(ADDED, ADDED_LATER).some((match) => {
+            const word = match.at(-1)!;
+            return FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word));
+        }) || found(WITH_AFTER_ITEM, WITH_LATER, unwrapped).some((match) => !addsNothing(match))
     );
 }
 
