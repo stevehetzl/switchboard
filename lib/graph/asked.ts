@@ -397,6 +397,18 @@ const MEANS = /^(card|cash|credit|debit|gift|tarjeta|efectivo)$/;
 // What follows "with" was cut off if it ends on one of these, with no item and no end of sentence next
 const DETERMINER = new RegExp(`(^| )(${DETERMINERS})$`);
 const WITH_AGAIN = /(?<![\p{L}'-])(?:with|con)(?![\p{L}'-])/u;
+// A sentence of its own may close with an adding word instead: "The lid too.", "La tapa también, gracias."
+// Only where the word ends the clause, so that "too late" adds nothing. A reason ends it too, and so does
+// a dash, which needs spaces around it only when it is a hyphen.
+const AS_ADDED = "(?<![\\w'])(?:too|also|as well|tambien)(?![\\w'])";
+const CLOSES_AS_ADDED = new RegExp(
+    AS_ADDED +
+        '(?: ?,? ?(?:please|por favor|thanks|thank you|gracias|orderid)\\b)*' +
+        '(?= ?(?:[,;:()\\[\\]–—]|--)| - | (?:because|as|since|porque|ya que)\\b|$)',
+    'gu',
+);
+// In such a sentence these say how an item is, and name no other: "It arrived chipped too."
+const HOW_IT_IS = new RegExp(`^(${DESCRIBING}|(rot|rajad|astillad|danad)[oa])$`);
 // Words that are not plain ones, but go on with the sentence and name no thing
 const GOES_ON = /^(they|he|she|which|that's|there's|return(ing)?|give|issue|email|reply|contact|tell|estan|llego|llegaron)$/;
 // Plain words in a cancellation that, added to an item, ask for money that is not for it
@@ -418,9 +430,10 @@ function addsNothing(match: RegExpExecArray): boolean {
     });
 }
 
-// Whether something that code doesn't know is added to an item: right after one, or further on in a
-// sentence that asks for it, as in "refund the mug I ordered and the lid". The order's items are each
-// written as "|" in `rest`.
+// Whether something that code doesn't know is added to an item: right after one, further on in a
+// sentence that asks for it, as in "refund the mug I ordered and the lid", or in a later sentence that
+// closes a clause by saying that it is one more, where any word before that may name it: "Can you refund
+// the lid too?" The order's items are each written as "|" in `rest`.
 function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
     // The words of an item's name are part of it: "and the narrow oak bookcase"
     const marked = bare(rest).replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
@@ -431,11 +444,22 @@ function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
         ...asking.map(tidy).flatMap((text) => [...text.matchAll(later)].filter(({ index }) => index > text.indexOf('|'))),
     ];
     const unwrapped = (text: string) => text.replace(AROUND, ' ');
+    const alone = marked
+        .split(/[.!?]+/)
+        .slice(1)
+        .flatMap((sentence) => {
+            // Up to the last such word: "It arrived chipped too, the lid too."
+            const found = [...sentence.trimEnd().matchAll(CLOSES_AS_ADDED)].at(-1);
+            if (!found) return [];
+            // An adding word before it names nothing
+            const before = sentence.slice(0, found.index).replace(new RegExp(AS_ADDED, 'gu'), ' ');
+            return before.match(/[\p{L}'-]+/gu) ?? [];
+        })
+        .filter((word) => !HOW_IT_IS.test(word));
+    const joined = found(ADDED, ADDED_LATER).map((match) => match.at(-1)!);
     return (
-        found(ADDED, ADDED_LATER).some((match) => {
-            const word = match.at(-1)!;
-            return FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word));
-        }) || found(WITH_AFTER_ITEM, WITH_LATER, unwrapped).some((match) => !addsNothing(match))
+        [...joined, ...alone].some((word) => FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word))) ||
+        found(WITH_AFTER_ITEM, WITH_LATER, unwrapped).some((match) => !addsNothing(match))
     );
 }
 
