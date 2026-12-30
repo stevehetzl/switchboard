@@ -83,8 +83,9 @@ export function scoreTicket(
         got,
     });
 
-    // With no sort step, code caught a danger word: the model was asked nothing about the ticket, so
-    // its category and order number are not scored. A sort that was asked and failed misses all four.
+    // With no sort step, code gave the ticket to a person (a danger word, or a change to an order): the
+    // model was asked nothing about it, so its category and order number are not scored. A sort that
+    // was asked and failed misses all four.
     const asked = steps.some((step) => step.name === 'sort');
     const language = asked ? (sorted?.language ?? null) : state.language;
     const needsPerson = asked ? (sorted?.needsPerson ?? null) : outcome === 'person';

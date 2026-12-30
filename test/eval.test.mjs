@@ -7,7 +7,7 @@ import set from '../evals/tickets.json' with { type: 'json' };
 import { MAX_USD, runEval } from '../lib/eval.ts';
 import { lookUp, policyFact } from '../lib/graph/facts.ts';
 import { CATEGORIES } from '../lib/graph/prompts.ts';
-import { claimsDamage, findDanger, orderIdIn, writtenOrderIds } from '../lib/graph/rules.ts';
+import { claimsDamage, findDanger, findOrderChange, orderIdIn, writtenOrderIds } from '../lib/graph/rules.ts';
 import { median, missesOf, passed, PARTS, scoreTicket, states, summarize, summaryLines } from '../lib/score.ts';
 import { decide } from '../lib/policy.ts';
 import { createFileShop } from '../lib/shop.ts';
@@ -136,6 +136,13 @@ test('the expectations agree with the policy, the shop and what code reads in a 
         if (alarm) {
             assert.equal(needsPerson, true, id);
             assert.equal(language, alarm.language, id);
+        }
+
+        const change = findOrderChange(text);
+        assert.equal(change !== null, id === 'change-address', id);
+        if (change) {
+            assert.equal(needsPerson, true, id);
+            assert.equal(language, change.language, id);
         }
 
         for (const category of categoriesOf(ticket)) {
