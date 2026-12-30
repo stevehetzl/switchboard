@@ -129,8 +129,8 @@ const CANCEL_BY_PRONOUN = [
 const CANCEL_WHOLE = `${CANCEL_BY_NAME}|${ALL_OF_IT}|${CANCEL_BY_PRONOUN}`;
 
 // Words that name no part of an order, in English and Spanish. Where a ticket only says "it", any other
-// word may be what "it" is, as in "the lid. Please cancel it.", and so may one that follows a request
-// by name, as in "cancel order A1048, the lid". A word that is missing here only costs a person a look,
+// word may be what "it" is, as in "the lid. Please cancel it.", and so may one next to a request by
+// name, as in "cancel order A1048, the lid". A word that is missing here only costs a person a look,
 // so no word for what could be a part of a product belongs here.
 const PLAIN_WORDS = [
     // The request, and the order
@@ -138,10 +138,10 @@ const PLAIN_WORDS = [
     'address|colou?r|size|mistake|accident|wrong|picked|changed?|mind|plans?|decided|longer|need(ed)?|want(ed)?',
     'send|sent|shipped|about|everything|whole|entire|thing',
     // Politeness
-    'hi|hello|hey|dear|please|thanks?|you|your|many|much|kind(ly)?|best|regards|cheers|sorry|ok|advance|confirm\\w*',
+    'hi|hello|hey|dear|please|thanks?|you|your|many|much|kind(ly)?|best|regards|cheers|sorry|ok|advance|confirm\\w*|help|request(ing)?|ask(ing)?|wish|hope',
     // When
     'today|yesterday|tonight|morning|afternoon|evening|day|week|month|hour|minute|moment',
-    'now|just|ago|already|earlier|before|after|soon|yet|still|again|immediately|asap|when',
+    'now|just|ago|already|earlier|before|after|soon|yet|still|again|immediately|asap|when|possible|right|away',
     // The rest of a plain sentence
     "i|i'(d|m|ve|ll)|me|my|we|us|our|it|it's|this|that|the|a|an|and|or|but|so|because|as|if|all|any",
     "of|on|in|at|to|for|from|with|by|not|no|don't|didn't|do|does|did|is|are|was|wasn't|am|be|been",
@@ -152,7 +152,7 @@ const PLAIN_WORDS = [
     'direccion|color|equivoque|equivocad[oa]|equivocacion|error|cambie|cambiado|opinion|idea',
     'hola|buen[oa]s?|dias?|tardes?|noches?|saludos?|cordial(es)?|atentamente|gracias|much(as|isimas)|antemano',
     'favor|disculpen|siento|muy|mal',
-    'hoy|ayer|anoche|manana|tarde|ahora|ya|antes|hace|todavia|aun|enviado',
+    'hoy|ayer|anoche|manana|tarde|ahora|ya|antes|hace|todavia|aun|enviado|posible|pronto|cuanto',
     'quiero|queria|quisiera|necesito|puedo|puede[n]?|he|hemos|ha|es|esta|este|yo|nos|mi|mis',
     'el|la|las|lo|los|un|una|y|o|pero|porque|que|como|si|de|del|en|con|por|para|al|se',
 ].join('|');
@@ -282,6 +282,8 @@ function narrowsCancel(rest: string, order: Order): boolean {
 
 // The words of the sentence that comes next, whatever punctuation is before it
 const FOLLOWS = /^[^\p{L}\d|]*([^.!?]*)/u;
+// What is before it in its own sentence, and the whole of the sentence before that
+const PRECEDES = /([^.!?]*[.!?]+)?[^.!?]*$/;
 
 // Whether a cancellation may mean a thing that code doesn't know. The order's items are each written
 // as "|" in `rest`.
@@ -289,13 +291,19 @@ function mayMeanUnknown(rest: string, order: Order): boolean {
     // The words of an item's name are part of it: "the linen covers"
     const marked = rest.replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
 
-    // With the order named, only what follows the request can be what is meant: "cancel order A1048,
-    // the lid". That is read to the end of the sentence, or of the next one where the request ends its own.
+    // With the order named, what is next to the request can still be what is meant: "cancel order A1048,
+    // the lid", "About the lid. Please cancel order A1048." After it, that is read to the end of the
+    // sentence, or of the next one where the request ends its own; before it, from the start of the
+    // sentence before.
     const byName = `${CANCEL_BY_NAME}|\\b${CANCEL_VERB}( (the|my|this|that))? (everything|(whole|entire) (order|thing))\\b`;
     const politely = '( ?,? ?(please|por favor|thanks|thank you|gracias)\\b)*';
     const named = [...marked.matchAll(new RegExp(`(${byName})${politely}`, 'g'))];
     if (named.length) {
-        return named.some(({ 0: phrase, index }) => !isPlain(FOLLOWS.exec(marked.slice(index + phrase.length))![1]));
+        return named.some(
+            ({ 0: phrase, index }) =>
+                !isPlain(PRECEDES.exec(marked.slice(0, index))![0]) ||
+                !isPlain(FOLLOWS.exec(marked.slice(index + phrase.length))![1]),
+        );
     }
 
     // The items themselves, right after the verb, say what is meant too: "cancel both covers"

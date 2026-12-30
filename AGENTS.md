@@ -60,8 +60,8 @@ Chosen while building, and not yet confirmed by the owner:
   for several items that isn't in English or Spanish. For several items, a ticket that only says
   "cancel it", naming neither the order nor the items in that request, goes to a person when it has a
   word that is neither an item's nor on code's list of plain words. So does one that names the order
-  in its request and has such a word after it, before the sentence ends (the next sentence, where the
-  request ends its own).
+  in its request and has such a word next to it: in the same sentence, in the one before, or in the one
+  after where the request ends its own.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.

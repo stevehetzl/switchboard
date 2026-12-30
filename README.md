@@ -125,8 +125,8 @@ for that: a request to cancel a part of an order, or one that code can't read as
 to a person. An order of several items may be asked for by "cancel it" alone, and "it" may then be a
 thing that code has no word for ("the lid. Please cancel it."), so such a ticket is proposed only when
 every word in it is one of the items' or on a list of plain words. Where the request names the order,
-the same holds for the words that follow it, to the end of the sentence (of the next one, where the
-request ends its own).
+the same holds for the words next to it: in the same sentence, in the one before, and in the one after
+where the request ends its own.
 
 ## Scoring a model
 
