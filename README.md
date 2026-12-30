@@ -113,6 +113,15 @@ npm run ticket -- "Where is order A1036?" --side mini
 A draft that the check rejects, or that the model check failed on, is printed under the check's step,
 and the facts it was written from are printed after the last step.
 
+How much a refund is for is read from the ticket by code (`lib/graph/asked.ts`), never by a model:
+which items of the order, and how many of each, by their names in English or Spanish ("one of the two
+mugs", "the shelf and one mug"), or the whole order. A ticket for an order of several items has to
+name the items or ask for the order as a whole, in English or Spanish, and a part has to be named in
+the request itself ("refund the mug"). When code can't tell which part is meant ("the mug" of two,
+half of the money, the shipping fee, a plate of a set, a sum that is neither what was paid nor what
+the items come to), the ticket goes to a person. A refund of a part is still the order's one refund.
+A cancellation is always of the whole order.
+
 ## Scoring a model
 
 `evals/tickets.json` holds 40 made-up tickets, 20 plain and 20 hard, each with what should come of it.

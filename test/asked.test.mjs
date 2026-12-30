@@ -1,0 +1,293 @@
+// How much of an order a ticket asks to have refunded, as code reads it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import samples from '../data/sample-tickets.json' with { type: 'json' };
+import set from '../evals/tickets.json' with { type: 'json' };
+import { askedRefund, NOUNS } from '../lib/graph/asked.ts';
+import { createFileShop, SHOP_DATA } from '../lib/shop.ts';
+
+// A1042: 2 mugs at $14. A1022: a bookcase at $189 and a mug. A1026: a shelf at $55 and 6 mugs.
+// A1043: 2 plate sets at $68. A1023: a lamp at $89.
+const shop = createFileShop(() => new Date('2030-03-15T12:00:00Z'));
+const ask = async (ticket, orderId) => askedRefund(ticket, await shop.findOrder(orderId));
+
+async function expect(orderId, cases) {
+    for (const [ticket, amountCents, part = null] of cases) {
+        assert.deepEqual(await ask(ticket, orderId), { amountCents, part }, ticket);
+    }
+}
+
+async function unclear(orderId, tickets) {
+    for (const ticket of tickets) {
+        const asked = await ask(ticket, orderId);
+        assert.ok(asked.unclear, `${ticket} -> ${JSON.stringify(asked)}`);
+        assert.equal(asked.amountCents, undefined, ticket);
+    }
+}
+
+test('one item of several is asked for by its count and its name', async () => {
+    const mug = '1 x Stoneware mug';
+    await expect('A1042', [
+        ['Please refund one of the two mugs from A1042.', 1400, mug],
+        ['Please refund one mug from A1042.', 1400, mug],
+        ['Can I return a mug from order A1042?', 1400, mug],
+        ['Refund 1 stoneware mug, order A1042.', 1400, mug],
+        ['One of the mugs from A1042 arrived chipped. Please refund the mug.', 1400, mug],
+        ['Please refund one mug from A1042. I paid $28 and it was $14 too much.', 1400, mug],
+        ['Quiero el reembolso de una de las dos tazas del pedido A1042.', 1400, mug],
+        ['Quiero que me devuelvan el dinero de una taza, pedido A1042.', 1400, mug],
+    ]);
+    await expect('A1026', [
+        ['Please refund two of the mugs from A1026.', 2800, '2 x Stoneware mug'],
+        ['Refund all six mugs from A1026.', 8400, '6 x Stoneware mug'],
+        ['Please refund the shelf from A1026.', 5500, '1 x Steel kitchen shelf'],
+        ['Refund the shelf and one mug from A1026.', 6900, '1 x Steel kitchen shelf and 1 x Stoneware mug'],
+    ]);
+    await expect('A1022', [
+        ['Please refund the mug from order A1022.', 1400, '1 x Stoneware mug'],
+        ['I want to return the narrow oak bookcase from A1022.', 18900, '1 x Narrow oak bookcase'],
+    ]);
+    await expect('A1043', [['Please refund one plate set from A1043.', 6800, '1 x Dinner plate set']]);
+});
+
+test('the whole order is asked for as such, or by all of its items', async () => {
+    await expect('A1042', [
+        ['Please refund order A1042.', 2800],
+        ['Can I get my money back for order A1042?', 2800],
+        ['Please refund the two mugs from order A1042.', 2800],
+        ["I'd like a refund for the mugs in order A1042. They are unused.", 2800],
+        ['Refund both mugs from A1042.', 2800],
+        ['A1042: I want to return them both.', 2800],
+        ['I ordered 2 weeks ago. Please refund my order A1042, the $28.', 2800],
+        ['I want a refund on the mugs, order A1042. And what is happening with A1041, the sideboard?', 2800],
+        ['Quiero el reembolso del pedido A1042.', 2800],
+        ['Quiero el reembolso de las dos tazas del pedido A1042.', 2800],
+    ]);
+    await expect('A1022', [
+        ['Please refund order A1022.', 20300],
+        ['Please refund the mug and the narrow oak bookcase from A1022.', 20300],
+    ]);
+    await expect('A1043', [['Please refund the plates from A1043.', 13600]]);
+});
+
+test('with one item there is nothing to pick from, in any language', async () => {
+    await expect('A1023', [
+        ['The ceramic lamp in order A1023 arrived with a crack down the base. I would like my money back.', 8900],
+        ['The lamp from A1023 is not damaged, but I want my money back.', 8900],
+        ['Bitte erstatten Sie mir A1023.', 8900],
+        ['I waited 3 days. Refund the $89 for A1023.', 8900],
+    ]);
+});
+
+test('what code can’t tell is not the whole order', async () => {
+    await unclear('A1042', [
+        'Please refund the mug from A1042.',
+        'Refund the other mug, A1042.',
+        'Refund the chipped one from A1042.',
+        'One arrived broken, please refund order A1042.',
+        'Refund one of them, A1042.',
+        'I would like to return one item from order A1042.',
+        'Refund order A1042, but just one mug.',
+        'Refund order A1042 except one mug.',
+        "Refund order A1042. I'll keep one.",
+        'Refund 1x mug, A1042.',
+        'Refund three mugs from A1042.',
+        'Refund half of order A1042.',
+        'Please refund $14 from order A1042.',
+        'Please refund ten dollars of order A1042.',
+        'Please refund the teapot from order A1042.',
+        // Nothing that code reads says what is meant
+        'A1042. Refund it.',
+        'Ich möchte einen Becher aus Bestellung A1042 erstattet bekommen.',
+    ]);
+    await unclear('A1026', [
+        'Please refund the broken mugs from A1026.',
+        'Please refund the mugs that leak, order A1026.',
+        'Some mugs from A1026 arrived broken, please refund the mugs.',
+        'Refund 2x mugs, A1026.',
+        'Refund two blue mugs from A1026.',
+        'Refund more than one mug from A1026.',
+        'Refund the rest of the mugs from A1026.',
+        'Refund a pair of the mugs from A1026.',
+        'The mugs from A1026 are chipped. Refund both.',
+        "The mugs from A1026 don't fit on the shelf. Refund please.",
+        'Refund two mugs from A1026, not the shelf.',
+        'Please refund order A1026, the mugs are chipped.',
+    ]);
+    await unclear('A1043', ['One of the plates from A1043 arrived cracked, refund please.', 'A plate broke, A1043.']);
+    await unclear('A1023', [
+        'Refund just the shade of the lamp from A1023.',
+        'A partial refund for A1023 please.',
+        'Refund 50% of A1023.',
+        'Refund $10 of A1023.',
+        'Refund the teapot from A1023.',
+        'Refund the two lamps from A1023.',
+    ]);
+});
+
+test('how long ago is not a share of what was paid', async () => {
+    await expect('A1023', [
+        ['The lamp from A1023 arrived a few days ago. I want my money back.', 8900],
+        ['The lamp from A1023 came a couple of weeks ago. Refund please.', 8900],
+        ['I waited half an hour on the phone. Refund A1023.', 8900],
+        ['The lamp from A1023 came a week and a half ago, and waiting made no difference. Refund it.', 8900],
+        ['La lámpara del pedido A1023 llegó hace algunos días. Quiero mi dinero.', 8900],
+    ]);
+    await expect('A1042', [['I got the mugs a few days ago. Please refund order A1042.', 2800]]);
+});
+
+test('what is left out or kept is not refunded', async () => {
+    await unclear('A1022', [
+        'A1022: I’m keeping the mug. Please send my money back.',
+        'I am keeping the mug, refund order A1022.',
+        'We’re keeping the mug. Refund order A1022.',
+        'I’m going to keep the mug, so refund order A1022.',
+        'I’ll hang on to the mug. Refund order A1022.',
+        'Please refund all but the mug from A1022.',
+        'Please refund order A1022 minus the mug.',
+        'Quiero el reembolso de todo el pedido A1022 menos la taza.',
+    ]);
+    await unclear('A1035', ['A1035: I’m keeping one shelf, refund the others.', 'Refund the others, A1035.']);
+});
+
+test('items are one list only when nothing says that they are not', async () => {
+    await unclear('A1026', [
+        'A1026: please refund the shelf, the mugs are lovely.',
+        'A1026: please refund the shelf, and the mugs are lovely.',
+        'Please refund the shelf and the mugs are lovely, A1026.',
+    ]);
+    await expect('A1026', [
+        [
+            'Please refund the shelf and one mug, A1026. They are broken.',
+            6900,
+            '1 x Steel kitchen shelf and 1 x Stoneware mug',
+        ],
+    ]);
+});
+
+test('how many were bought does not say how many to refund', async () => {
+    await unclear('A1042', [
+        'I received both mugs. Please refund the chipped mug from A1042.',
+        'I ordered two mugs (A1042). Please refund the broken mug.',
+        'The mugs arrived today. Please refund the cracked mug, A1042.',
+    ]);
+    await unclear('A1026', ['I got all six mugs. Please refund the cracked mug, A1026.']);
+});
+
+test('a sum in words, a share or a fee is not the whole order', async () => {
+    await unclear('A1023', [
+        'Please refund twenty dollars for the lamp from A1023.',
+        'Quiero un reembolso de veinte dólares, pedido A1023.',
+        'Please refund a third of what I paid for A1023.',
+        'Can I get some money back for the lamp, A1023?',
+        'I want compensation for the lamp, A1023.',
+        'Please refund the shipping on my lamp, A1023.',
+        'Please refund the delivery fee, A1023.',
+        'Quiero el reembolso de los gastos de envío del pedido A1023.',
+    ]);
+    await unclear('A1026', ['Refund order A1026: twenty dollars']);
+    await expect('A1023', [['The lamp from A1023 is a bit chipped from shipping damage. Please refund it.', 8900]]);
+});
+
+test('an item of several that is only spoken of, or left out, is not refunded', async () => {
+    await unclear('A1022', [
+        'The mug from A1022 is fine. I want my money back.',
+        'I want my money back, but without the mug. A1022',
+        'I want my money back, not including the mug. A1022',
+        'Besides the mug, I want my money back. A1022',
+        'Quiero mi dinero, sin la taza. A1022',
+        'I don’t want to return the mug. I want my money back, A1022.',
+    ]);
+    await unclear('A1026', [
+        'The shelf and one mug are fine. I want my money back, A1026.',
+        'The shelf and one mug are broken. Please refund them, A1026.',
+    ]);
+    await expect('A1022', [['I want my money back for the mug, A1022.', 1400, '1 x Stoneware mug']]);
+});
+
+test('a smaller sum is not the whole order, even if it is the price of one item', async () => {
+    await unclear('A1042', ['Please refund order A1042: $14.', 'Please refund the mugs from A1042: $14.']);
+});
+
+test('a request for less than everything, with no amount, is not the whole order', async () => {
+    await unclear('A1023', [
+        'Please refund part of it, A1023.',
+        'Please refund part of what I paid for A1023.',
+        'Could you partly refund me for the lamp, A1023?',
+        'Could you refund a fraction of the price of the lamp, A1023?',
+        'I don’t want the full amount back, but please refund me for the lamp, A1023.',
+        'Can I get something back for the lamp, A1023?',
+        'Could you knock a bit off and refund it, A1023?',
+        'Quiero que me reembolsen parte de lo que pagué, pedido A1023.',
+    ]);
+    await unclear('A1042', ['Please refund part of what I paid for the mugs, A1042.']);
+    await expect('A1023', [
+        ['Part of the lamp from A1023 is cracked. Please refund it to my credit card.', 8900],
+        ['I want the full amount back for the lamp, A1023.', 8900],
+        ['I have had the lamp less than a week. Please refund it, A1023.', 8900],
+    ]);
+});
+
+test('one that is picked out without its name is not all of them', async () => {
+    await unclear('A1042', [
+        'Quiero el reembolso de las tazas del pedido A1042, solo una está rota.',
+        'The mugs from A1042 came and the second is cracked. Please refund.',
+        'Las tazas del pedido A1042 llegaron y la segunda está rota. Quiero el reembolso.',
+    ]);
+    await unclear('A1026', ['Las tazas del pedido A1026 llegaron y una está rota. Quiero el reembolso.']);
+    await expect('A1042', [
+        ['Quiero una devolución de las tazas del pedido A1042.', 2800],
+        ['The mugs from A1042 came the last week of November. Please refund them.', 2800],
+    ]);
+});
+
+test('a number with no currency may be a smaller sum', async () => {
+    await unclear('A1023', [
+        'Please refund 20 for the lamp from A1023.',
+        'Please refund me 20 for the lamp, A1023.',
+        'Please refund 20 of the $89 I paid for A1023.',
+        'Please give me back 20.50 for A1023.',
+        'Please refund me twenty for the lamp from A1023.',
+        'Reembólsenme solo 20 por la lámpara, pedido A1023.',
+        'Can I get 20 back for the lamp from A1023?',
+        'Can I have a 20 refund for the lamp, A1023?',
+        'Could you take 20 off and refund that for the lamp, A1023?',
+        'I think 20 would be fair. Please refund the lamp, A1023.',
+        'Can I get ten back for the lamp from A1023?',
+        'Quiero 20 de vuelta por la lámpara, pedido A1023.',
+    ]);
+    await unclear('A1042', [
+        'Please refund twenty for the mugs from A1042.',
+        'Reembólsenme veinte por las tazas, pedido A1042.',
+    ]);
+    await expect('A1023', [
+        ['Please refund 1 lamp from A1023. I waited 20 days for it.', 8900],
+        ['Please refund $89 for the lamp from A1023. It is 48 cm tall and one of my two cats broke it.', 8900],
+        ['Please refund order A1023 within 30 days.', 8900],
+    ]);
+});
+
+test('another language does not get the whole of several items', async () => {
+    await unclear('A1042', [
+        'Remboursez un des deux mugs de la commande A1042.',
+        'Je voudrais retourner un des deux mugs de la commande A1042.',
+    ]);
+    // Words that are also Spanish, so only the sort can tell
+    const order = await shop.findOrder('A1042');
+    const asked = askedRefund('Quero o reembolso de uma das duas mugs do pedido A1042.', order, 'pt');
+    assert.ok(asked.unclear, JSON.stringify(asked));
+});
+
+test('every product of the shop has the words that a ticket may name it by', () => {
+    for (const { name } of SHOP_DATA.products) assert.ok(NOUNS[name.split(' ').at(-1).toLowerCase()], name);
+});
+
+test('the sample tickets and the test set ask for what the policy is expected to allow', async () => {
+    const mugs = samples.find((ticket) => ticket.id === 'refund-allowed');
+    assert.deepEqual(await ask(mugs.text, mugs.orderId), { amountCents: 2800, part: null });
+    for (const { id, text, expected } of set.tickets) {
+        if (expected.policy !== 'allowed' || [expected.category].flat()[0] !== 'refund') continue;
+        const order = await shop.findOrder(expected.orderId);
+        assert.deepEqual(askedRefund(text, order), { amountCents: order.paidCents, part: null }, id);
+    }
+});

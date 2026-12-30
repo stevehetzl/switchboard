@@ -51,6 +51,9 @@ Chosen while building, and not yet confirmed by the owner:
 - **After an approval** the draft, which says that the change waits for it, is not sent: code writes the
   reply, in English or Spanish. A reply that the approver rewrote is sent as written, with what was
   done under it.
+- **A refund is for what the ticket asks**, which code reads from the items and counts it names, in
+  English and Spanish. An order of several items needs them named, or a request for the order as a
+  whole. What code can't tell goes to a person. A refund of a part is the order's one refund.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.

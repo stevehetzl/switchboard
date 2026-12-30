@@ -11,6 +11,7 @@ import type { ModelClient, Side } from '../model.ts';
 import { decide, dollars } from '../policy.ts';
 import type { Ask, Decision } from '../policy.ts';
 import type { Clock, Order, Shop } from '../shop.ts';
+import { askedRefund } from './asked.ts';
 import { checkReply } from './check.ts';
 import { lookUp, policyFact } from './facts.ts';
 import type { Category } from './facts.ts';
@@ -205,16 +206,35 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
         const kind = actionFor(sorted!.category);
         if (!kind || !order) return { steps: step('Nothing for the policy to decide') };
         const ask: Ask = kind === 'refund' ? { kind, damaged: claimsDamage(ticket) } : { kind };
-        const decision = decide(order, ask, clock());
+        const today = clock();
+        let decision = decide(order, ask, today);
+        // The items that a refund of a part is for
+        let part: string | null = null;
+        // A refusal holds for any part of an order, so only without one does it matter how much is asked
+        if (ask.kind === 'refund' && decision.outcome !== 'refused') {
+            const asked = askedRefund(ticket, order, sorted!.language);
+            if ('unclear' in asked) {
+                const reason = `Code can't tell how much of order ${order.id} to refund. ${asked.unclear}`;
+                return {
+                    decision: { outcome: 'needs_person' as const, amountCents: 0, reason },
+                    personReason: reason,
+                    steps: step(`Refund needs a person. ${reason}`),
+                };
+            }
+            part = asked.part;
+            decision = decide(order, { ...ask, amountCents: asked.amountCents }, today);
+        }
         const { outcome, amountCents, reason } = decision;
         const what = kind === 'refund' ? 'Refund' : 'Cancellation';
+        const forPart = part ? ` for ${part}` : '';
         const result =
             outcome === 'allowed'
-                ? `${what} allowed, ${dollars(amountCents)} paid back. ${reason}`
+                ? `${what} allowed, ${dollars(amountCents)} paid back${forPart}. ${reason}`
                 : `${what} ${outcome === 'refused' ? 'refused' : 'needs a person'}. ${reason}`;
+        const partFacts = part ? [`The refund asked for is for part of the order only: ${part}.`] : [];
         return {
             decision,
-            facts: [...facts, policyFact(kind, decision)],
+            facts: [...facts, ...partFacts, policyFact(kind, decision)],
             personReason: outcome === 'needs_person' ? reason : null,
             steps: step(result),
         };
@@ -299,7 +319,9 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
             deliveredOn: order.deliveredOn && (seen?.deliveredOn ?? order.deliveredOn),
             returnedOn: order.returnedOn && (seen?.returnedOn ?? order.returnedOn),
         };
-        const ask: Ask = action === 'refund' ? { kind: action, damaged: claimsDamage(ticket) } : { kind: action };
+        // The amount is the proposal's, which may be for a part of the order
+        const ask: Ask =
+            action === 'refund' ? { kind: action, damaged: claimsDamage(ticket), amountCents } : { kind: action };
         const now = decide(dated, ask, clock());
         if (now.outcome !== 'allowed') return { person: now.outcome === 'needs_person', why: now.reason };
         if (now.amountCents !== amountCents) return { person: false, why: 'The amount is no longer the same.' };
