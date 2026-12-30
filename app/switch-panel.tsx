@@ -33,7 +33,7 @@ export default async function SwitchPanel() {
     const { panel, owner, problem } = await read((await cookies()).get(SESSION_COOKIE)?.value);
     return (
         <section aria-labelledby="switch-title">
-            <h2 id="switch-title">The switch</h2>
+            <h2 id="switch-title">Where it runs</h2>
             {problem && <p className="warning">{problem}</p>}
             {panel && (
                 <>
