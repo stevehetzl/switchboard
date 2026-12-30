@@ -27,6 +27,9 @@ Decided by the owner:
   the side and model it started with.
 - **Money or a change to an order pauses for approval.** Visitors approve or decline on their own tickets;
   the owner can act on any. There are no accounts for visitors.
+- **Code writes in English and Spanish only**: the holding reply and the replies after a decision. A
+  ticket in any other language gets them in English, and no language is added. Not yet so everywhere:
+  where code has to read the language itself, it can take another one for Spanish (#61).
 - **A visitor** is a random id in a signed cookie, and sees only the tickets sent with it. The limits
   are 1,000 characters a ticket, 10 tickets an hour from one address (kept only as a keyed hash) and
   100 in any 24 hours for the site.
@@ -51,8 +54,7 @@ Chosen while building, and not yet confirmed by the owner:
   a try that stopped records the step that was still to be saved as not reported, if that step calls a
   model.
 - **After an approval** the draft, which says that the change waits for it, is not sent: code writes the
-  reply, in English or Spanish. A reply that the approver rewrote is sent as written, with what was
-  done under it.
+  reply. A reply that the approver rewrote is sent as written, with what was done under it.
 - **A refund is for what the ticket asks**, which code reads from the items and counts it names, in
   English and Spanish. An order of several items needs them named, or a request for the order as a
   whole. What code can't tell goes to a person. A refund of a part is the order's one refund.
