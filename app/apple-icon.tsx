@@ -11,7 +11,7 @@ export default async function AppleIcon() {
     return new ImageResponse(
         (
             // The mark's own dark grey behind it: iOS rounds the corners itself and shows transparent ones as black
-            <div style={{ display: 'flex', width: '100%', height: '100%', background: '#1c1c1e' }}>
+            <div style={{ display: 'flex', width: '100%', height: '100%', background: '#26262a' }}>
                 <img src={`data:image/svg+xml;base64,${svg}`} alt="" width={size.width} height={size.height} />
             </div>
         ),

@@ -1,19 +1,18 @@
 /* A dark theme for everyone, in near-black greys, with the knob of the logo as the one colour */
 :root {
     color-scheme: dark;
-    --page: #0c0c0e;
-    --surface: #131316;
-    --tint: #1a1a1e;
+    --page: #151518;
+    --surface: #1d1d21;
     --ink: #d4d4da;
     --strong: #ececf0;
-    --muted: #a2a2ab;
-    --line: #232328;
-    --field-line: #6c6c76;
+    --muted: #a9a9b2;
+    --line: #303037;
+    --field-line: #74747f;
     --action: #e4e4e8;
     --action-hover: #fff;
     --on-action: #0c0c0e;
     --accent: #2dc9b2;
-    --accent-tint: #0f2624;
+    --accent-tint: #162e2b;
     --warning: #f0b35b;
     --focus: #ececf0;
 }
