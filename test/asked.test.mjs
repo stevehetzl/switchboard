@@ -293,6 +293,15 @@ test('a second item that code doesn’t know is not dropped', async () => {
         'Please refund the mug. And also, the lid. A1022',
         'Quiero el reembolso de la taza y el estante del pedido A1022.',
         'Quiero el reembolso de la taza y también la tapa, pedido A1022.',
+        'Please refund the mug, order A1022, and the lid.',
+        'Please refund the mug from my recent order A1022 and the lid.',
+        'Please refund the mug that arrived chipped, and the lid. A1022',
+        'Please refund the mug I ordered and the lid. A1022',
+        'Please refund the mug from A1022. Plus the lid.',
+        'Please refund the mug that arrived chipped. Plus the lid. A1022',
+        'Please refund the mug and the shipping from A1022.',
+        'Please refund the mug, A1022, and the delivery.',
+        'Quiero el reembolso de la taza del pedido A1022. Además la tapa.',
     ]);
     await unclear('A1042', ['Please refund one mug and the lid from A1042.']);
     await expect('A1022', [

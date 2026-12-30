@@ -325,27 +325,41 @@ function mayMeanUnknown(rest: string, order: Order): boolean {
 const ADDING = '(and|plus|y|e|as well as|along with|together with|junto con)';
 const BEFORE_A_THING =
     'also|too|then|even|just|as well|please|por favor|tambien|ademas|the|a|an|my|this|that|these|those|our|its|el|la|los|las|un|una|mi|mis|su';
-// A new sentence adds to the request when it opens with "also" or "and"
-const JOINS = ` ?[,;&+]| ?[.!?] (also|and)(?![\\w'])| ${ADDING}(?![\\w'])`;
+// A sentence that opens with one of these goes on with the one before it: "Plus the lid."
+const GOES_FURTHER = '(?:also|and|plus|as well as|along with|together with|y|tambien|ademas)';
+const JOINS = ` ?[,&+]| ?[.!?] ${GOES_FURTHER}(?![\\w'])| ${ADDING}(?![\\w'])`;
+// What follows a join, up to the first word that says what is added, which is captured
+const ADDED_WORD =
+    `(${JOINS}| ?;| (${BEFORE_A_THING})(?![\\w']))*` + ` ?(?!(${BEFORE_A_THING})(?![\\w']))([\\p{L}'-]+)`;
+// A join right after an item, or after the order that it is from
 const ADDED = new RegExp(
     '\\|( please| por favor)?' +
         '( (from|on|in|of|de|del|en)( (my|the|this|that|our|el|mi|este))?( (order|pedido))?( (number|numero|no\\.?))?)?' +
         '( ?,? ?orderid\\b)?( please| por favor)?' +
-        `(${JOINS})+(${JOINS}| ?;| (${BEFORE_A_THING})(?![\\w']))*` +
-        ` ?(?!(${BEFORE_A_THING})(?![\\w']))([\\p{L}'-]+)`,
+        `(${JOINS}| ?;)${ADDED_WORD}`,
     'gu',
 );
+// A join anywhere further on. Not ";", which may stand for how long ago.
+const ADDED_LATER = new RegExp(`(${JOINS})${ADDED_WORD}`, 'gu');
+const NEXT_SENTENCE = new RegExp(`(?<=[.!?]) (?!${GOES_FURTHER}(?![\\w'])|orderid\\b)`);
 // Words that are not plain ones, but go on with the sentence and name no thing
 const GOES_ON = /^(they|he|she|which|that's|there's|return(ing)?|give|issue|email|reply|contact|tell|estan|llego|llegaron)$/;
+// Plain words in a cancellation that, added to an item, ask for money that is not for it
+const FEE = /^(shipping|delivery|postage|envio)$/;
 
-// Whether something that code doesn't know is added to an item. The order's items are each written as "|"
-// in `rest`.
-function addsUnknown(rest: string, order: Order): boolean {
+// Whether something that code doesn't know is added to an item: right after one, or further on in a
+// sentence that asks for it, as in "refund the mug I ordered and the lid". The order's items are each
+// written as "|" in `rest`.
+function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
     // The words of an item's name are part of it: "and the narrow oak bookcase"
     const marked = bare(rest).replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
-    return [...marked.matchAll(ADDED)].some((found) => {
+    const later = marked
+        .split(NEXT_SENTENCE)
+        .filter((sentence) => sentence.includes('|') && request.test(sentence))
+        .flatMap((sentence) => [...sentence.slice(sentence.indexOf('|')).matchAll(ADDED_LATER)]);
+    return [...marked.matchAll(ADDED), ...later].some((found) => {
         const word = found.at(-1)!;
-        return !isPlain(word) && !GOES_ON.test(word);
+        return FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word));
     });
 }
 
@@ -556,7 +570,7 @@ function read(ticket: string, order: Order, language: string, wording: Wording):
                 return unclear('It speaks of an item without asking for a refund of it.');
             }
             // A part may not be all that is meant if something else is named too: "the mug and the shelf"
-            if (isPart && wording.parts && (other.test(text) || addsUnknown(marked, order))) {
+            if (isPart && wording.parts && (other.test(text) || addsUnknown(marked, order, wording.request))) {
                 return unclear('It names something that may not be on the order.');
             }
             asked = counted;

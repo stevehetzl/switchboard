@@ -143,6 +143,16 @@ test('a request to change the address or the items of an order is read', () => {
         ['Cancel order A1049 or change the address, whichever is easier.', 'address', 'en'],
         ['I put my old address on order A1045. Can you change it? If not, please cancel it.', 'address', 'en'],
         ['No quiero que me devuelvan el dinero, puse mal la dirección. Pedido A1045.', 'address', 'es'],
+        [
+            'I put the wrong address on order A1049. If it’s not too late to change it, please do, otherwise cancel it.',
+            'address',
+            'en',
+        ],
+        ['I put the wrong address on order A1049. If you can’t change it, please cancel it.', 'address', 'en'],
+        ['Wrong address on A1049. It isn’t too late to change it, so please do and don’t cancel.', 'address', 'en'],
+        ['Wrong address on A1049. Is it too late to change it? Otherwise cancel it.', 'address', 'en'],
+        ['Wrong address on A1049. If it is too late to fix it, please cancel it.', 'address', 'en'],
+        ['Puse mal la dirección del pedido A1049. Si no puedo cambiarla, cancélenlo.', 'address', 'es'],
     ]) {
         const found = findOrderChange(text);
         assert.equal(found?.change, change, text);
