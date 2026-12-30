@@ -557,9 +557,16 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'We cannot refund or exchange it: choose a repair or a voucher.',
                 'We cannot refund or exchange it – choose a repair or a voucher.',
                 'We cannot refund or exchange it so choose a repair or a voucher.',
+                // Nor does the refusal itself reach past a "but"
+                'We cannot cancel it but can offer a discount.',
+                'We cannot refund it but can offer store credit.',
+                "We can't cancel it but can offer a voucher.",
             ],
             [
                 'We cannot offer a discount.',
+                // A refusal after the "but" still counts
+                'We cannot refund it but cannot offer a discount.',
+                "We can't refund it but can't offer store credit.",
                 'Please write to us.',
                 'We cannot process a refund or offer any compensation.',
                 "We can't process a refund or offer you any compensation.",
