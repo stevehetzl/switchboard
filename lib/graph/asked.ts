@@ -209,6 +209,23 @@ const unclear = (why: string) => ({ unclear: why });
 const describing = (order: Order) =>
     `${either(order.lines.flatMap((line) => plain(line.name).toLowerCase().split(' ')))}|${DESCRIBING}`;
 
+// Said after "for" or "of", these say what is wanted back or when, and name no part of the order. They
+// count so only where the clause ends or a reason follows: not "for a refund on the pot".
+const NO_THING = [
+    '((a|the) )?(full )?refund|(my|the) money( back)?|today|yesterday|this (morning|afternoon|evening)',
+    '((un|el) )?reembolso( completo| total)?|(recibir|obtener) (un|el|mi) reembolso( completo| total)?',
+    '(mi|el) dinero|que me (devuelvan|reembolsen)( (el|mi) dinero)?|hoy|ayer|esta (manana|tarde)',
+].join('|');
+const CLAUSE_ENDS =
+    '(( ?,)? (please|por favor|thanks|thank you|gracias|because|as|since|porque|ya que)\\b|, (i|it|we|orderid)\\b| ?[.!?;]|$)';
+const ONLY_WHY_OR_WHEN = `(?! (${NO_THING})( (${NO_THING}))*${CLAUSE_ENDS})`;
+
+// An order number set in brackets, or after a colon or "#", reads as one that is not
+const bare = (text: string) =>
+    text
+        .replace(/ ?[[(] ?orderid ?[\])]/g, ' orderid')
+        .replace(/\b(order|pedido|number|numero|no\.?)( ?[:#])+ ?(?=orderid\b)/g, '$1 ');
+
 // Whether a phrase that would ask for the whole order is itself about something else: "cancel the order
 // for the pot", "the pot on my order cancelled", "my pot order cancelled". The order's items are each
 // written as "|" in `rest`.
@@ -219,9 +236,9 @@ function narrowsCancel(rest: string, order: Order): boolean {
     return new RegExp(
         [
             `\\b(${CANCEL_VERB}|cancell?ation (of|for|on))${THE_ORDER} (for|of)\\b` +
-                `(?! (me|us|both|orderid)\\b|${item('the|my|this|that|these|those|our')})`,
+                `(?! (me|us|both|orderid)\\b|${item('the|my|this|that|these|those|our')})${ONLY_WHY_OR_WHEN}`,
             `(\\b${ANULA}|\\b(cancelacion|anulacion) (de|del))${EL_PEDIDO} (de|del|para)\\b` +
-                `(?! orderid\\b|${item('el|la|los|las|mi|mis|este|esta|estos|estas')})`,
+                `(?! orderid\\b|${item('el|la|los|las|mi|mis|este|esta|estos|estas')})${ONLY_WHY_OR_WHEN}`,
             `(?<!(\\||\\ball|\\bwhole|\\beverything) )\\b(on|in|from|of)( (my|the|this|that|our))?( ${adjective})? ${cancelled}`,
             `\\b(my|the|this|that|our) (?!(${adjective.slice(1, -1)}|orderid)\\b)\\w+ ${cancelled}`,
         ].join('|'),
@@ -366,6 +383,7 @@ function read(ticket: string, order: Order, language: string, wording: Wording):
     for (const [, shown] of sums) text = text.replaceAll(shown, ';');
     if (MONEY_WORDS.test(text)) return unclear('It names a sum of money that can’t be read.');
     text = text.replace(NOT_A_COUNT, ';');
+    if (!wording.parts) text = bare(text);
 
     const units = unitsOf(order.lines);
     const mentions = readMentions(text, order);

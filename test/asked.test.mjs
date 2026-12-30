@@ -310,6 +310,27 @@ test('the whole order is to be cancelled when it is asked for as such, or by all
         'I want the A1049 order cancelled.',
         'I would like for my order to be cancelled, A1049.',
     ]);
+    // Money back, or a time, after "for" or "of" names no part, and nor do brackets or a colon
+    await cancels('A1048', true, [
+        'Please cancel order A1048 for a full refund.',
+        'Cancel order A1048 for a refund, please.',
+        'Please cancel my order (A1048) for a refund.',
+        'Cancel order A1048 for my money back.',
+        'Please cancel order A1048 for a full refund today.',
+        'Cancel order A1048 for a refund because it has not shipped.',
+        'I want to cancel my order of today, A1048.',
+        'Please cancel order number: A1048.',
+    ]);
+    await cancels(
+        'A1048',
+        true,
+        [
+            'Cancelen el pedido A1048 para un reembolso.',
+            'Quiero cancelar mi pedido de hoy, A1048.',
+            'Cancelen el pedido (A1048) para que me devuelvan el dinero.',
+        ],
+        'es',
+    );
     await cancels(
         'A1049',
         true,
@@ -362,11 +383,22 @@ test('a part of an order, or what code can’t tell, is not a cancellation of th
         'I want the pot on order A1048 cancelled.',
         'I want the lid from my recent order cancelled, A1048.',
         'I want my pot order cancelled, A1048.',
+        'Please cancel my order (A1048) for the pot.',
+        'Please cancel my order [A1048] for the pot.',
+        'Please cancel order number: A1048 for the pot.',
+        'Please cancel order # A1048 for the pot.',
+        'Please cancel order A1048 for a refund on the pot.',
+        'Please cancel order A1048 for today’s pot.',
     ]);
     await cancels(
         'A1048',
         false,
-        ['Cancelen el pedido de la olla, A1048.', 'Solicito la cancelación del pedido de la olla, A1048.'],
+        [
+            'Cancelen el pedido de la olla, A1048.',
+            'Solicito la cancelación del pedido de la olla, A1048.',
+            'Cancelen el pedido (A1048) de la olla.',
+            'Cancelen el pedido A1048 para un reembolso de la olla.',
+        ],
         'es',
     );
     await cancels(
