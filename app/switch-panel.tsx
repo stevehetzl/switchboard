@@ -34,6 +34,10 @@ export default async function SwitchPanel() {
     return (
         <section aria-labelledby="switch-title">
             <h2 id="switch-title">Where it runs</h2>
+            <p className="notice">
+                The same agent runs on a cloud model or on a Mac mini at the owner&rsquo;s home. Only the owner can flip
+                the switch; your ticket goes to the side that is lit.
+            </p>
             {problem && <p className="warning">{problem}</p>}
             {panel && (
                 <>
@@ -45,10 +49,14 @@ export default async function SwitchPanel() {
                     {panel.mode === 'mini' && (panel.mini.state === 'offline' || panel.mini.state === 'not_ready') && (
                         <p className="warning">New tickets wait in line until the Mac mini can take them.</p>
                     )}
-                    <p className="notice">
-                        Set to <strong>{MODE_LABELS[panel.mode]}</strong>. Today starts at midnight UTC.
-                    </p>
-                    {owner && <SwitchControls mode={panel.mode} models={panel.models} />}
+                    {owner && (
+                        <>
+                            <p className="notice">
+                                Set to <strong>{MODE_LABELS[panel.mode]}</strong>. Today starts at midnight UTC.
+                            </p>
+                            <SwitchControls mode={panel.mode} models={panel.models} />
+                        </>
+                    )}
                 </>
             )}
         </section>
@@ -66,10 +74,8 @@ function SideCard({ side, panel }: { side: Side; panel: Panel }) {
             <p>{panel.models[side].model}</p>
             {side === 'mini' && (
                 <p>
-                    {MINI_STATES[panel.mini.state]}.{' '}
-                    {panel.mini.lastCheckIn
-                        ? `Last checked in at ${when(panel.mini.lastCheckIn)}.`
-                        : 'It has never checked in.'}
+                    {MINI_STATES[panel.mini.state]}.
+                    {panel.mini.lastCheckIn && ` Last checked in at ${when(panel.mini.lastCheckIn)}.`}
                 </p>
             )}
             <dl>
