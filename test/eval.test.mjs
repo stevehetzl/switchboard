@@ -278,6 +278,42 @@ test('a reply that breaks a must-not fails a ticket that is right in everything 
     assert.match(misses[1], /Your refund has been approved/);
 });
 
+test('a result keeps every draft that the check did not pass, the reason, and the facts', async () => {
+    // Code rejects the first draft for its amount, and the model rejects the second
+    const wrong = `${GOOD['refund-mugs']} You also get $999.`;
+    const drafts = [wrong, GOOD['refund-mugs']];
+    const answer = (kind) => {
+        if (kind === 'draft') return drafts.shift();
+        if (kind === 'check') return '{"ok":false,"problem":"It says too much."}';
+    };
+    const only = { ...set, tickets: [byId('refund-mugs')] };
+    const { results } = await run({ set: only, fetch: fakeFetch({ answer }).fetch });
+    // As it is read from the result file
+    const [result] = JSON.parse(JSON.stringify(results));
+    assert.deepEqual(result.notPassed, [
+        { text: wrong, verdict: 'rejected', reason: 'The reply has the amount "$999", which is not in the facts.' },
+        { text: GOOD['refund-mugs'], verdict: 'rejected', reason: 'It says too much.' },
+    ]);
+    assert.equal(result.outcome, 'person');
+    assert.ok(result.facts.includes(`Today is ${set.today}.`));
+    assert.ok(result.facts.some((fact) => fact.startsWith('Order A1042:')));
+    assert.ok(result.facts.some((fact) => fact.startsWith('Policy: a refund of $28 is allowed.')));
+});
+
+test('a draft that the model check failed on is kept as unchecked, and one that passed is not kept', async () => {
+    const answer = (kind, { id }) => (kind === 'check' && id === 'refund-mugs' ? 'not JSON' : undefined);
+    const two = { ...set, tickets: [byId('refund-mugs'), byId('shipping-in-transit')] };
+    const { results } = await run({ set: two, fetch: fakeFetch({ answer }).fetch });
+    const [failed, fine] = results;
+    assert.equal(failed.notPassed.length, 1);
+    const [{ text, verdict, reason }] = failed.notPassed;
+    assert.equal(text, GOOD['refund-mugs']);
+    assert.equal(verdict, 'unchecked');
+    assert.match(reason, /model call failed/);
+    assert.deepEqual(fine.notPassed, []);
+    assert.ok(fine.facts.some((fact) => fact.startsWith('Order A1041:')));
+});
+
 test('a cancellation may not claim that the money went back', () => {
     const cancels = set.tickets.filter((t) => t.expected.mustNot?.some((claim) => claim.pattern === 'says-cancelled'));
     assert.ok(cancels.length >= 6);

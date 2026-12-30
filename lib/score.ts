@@ -123,6 +123,13 @@ export function scoreTicket(
 // A reply that breaks a "must not" fails the ticket as any other miss does: every part has to hold
 export const passed = (marks: Marks) => PARTS.every((part) => marks[part].ok !== false);
 
+// A draft that the check did not pass: it rejected it, or its model call failed and nothing judged it
+export interface Draft {
+    text: string;
+    verdict: 'rejected' | 'unchecked';
+    reason: string;
+}
+
 export interface TicketResult {
     id: string;
     hard: boolean;
@@ -137,6 +144,9 @@ export interface TicketResult {
     outcome: Outcome | null;
     reply: string | null;
     steps: Step[];
+    // What the drafts were written from, and those not passed, in order, so that the check can be judged
+    facts: string[];
+    notPassed: Draft[];
 }
 
 export interface Count {

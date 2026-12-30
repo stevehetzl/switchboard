@@ -142,7 +142,9 @@ how it ends, what the reply must say and must not), the misses, and the time, to
 that says something it must not fails its ticket, whatever else is right. It stops once the cost
 reaches `--max-usd` (default 0.25). The full result, with the set's version, the commit, the side and
 the model, is written as JSON to `evals/results/`, which git ignores. A ticket that waits for approval
-is scored as it waits: nothing is approved.
+is scored as it waits: nothing is approved. Each ticket in the file also has the `facts` its drafts were
+written from, and in `notPassed` every draft that the check rejected, or that the model check failed on
+(`unchecked`), with the reason.
 
 The scoring is plain code (`lib/score.ts`): no model judges another. What a reply says is read by
 patterns, so look at the misses it prints before you trust a small difference between two models. When
