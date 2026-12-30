@@ -12,7 +12,7 @@ import { carryOut, LEASE_SECONDS } from './run.ts';
 import type { Clock, Shop } from './shop.ts';
 import { readSession } from './session.ts';
 import type { Lease, Listed, Run, Store, Ticket } from './store.ts';
-import { chooseSide, miniState, readSettings } from './switch.ts';
+import { miniState, readSettings } from './switch.ts';
 import { addressKey, newVisitor, readVisitor } from './visitor.ts';
 
 export interface Tickets {
@@ -51,8 +51,8 @@ export async function sendTicket(
     const known = readVisitor(cookie, secret);
     const made = known ? undefined : newVisitor(secret);
     // The side and the model are settled here, and the run keeps them
-    const { settings, checkIn, clock } = await currentSwitch(tickets);
-    const side = chooseSide(settings, checkIn, clock);
+    const { settings } = await currentSwitch(tickets);
+    const side = settings.mode;
     // The owner's ticket has a visitor id too, but there is no limit on how many the owner sends
     const sending = { text: written, visitorId: known ?? made!.id, side, model: settings[side].model };
     const added = isOwner(tickets, session)

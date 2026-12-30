@@ -3,10 +3,6 @@
 import type { Side } from './model.ts';
 import type { Clock } from './shop.ts';
 
-export const MODES = ['cloud', 'auto', 'mini'] as const;
-export type Mode = (typeof MODES)[number];
-export const MODE_LABELS: Record<Mode, string> = { cloud: 'Cloud', auto: 'Auto', mini: 'Mini' };
-
 export const SIDES: readonly Side[] = ['cloud', 'mini'];
 
 export interface SideModels {
@@ -16,7 +12,8 @@ export interface SideModels {
 }
 
 export interface Settings {
-    mode: Mode;
+    // The side that new tickets go to. Mini stays mini when it can't take them, and they wait in line.
+    mode: Side;
     cloud: SideModels;
     mini: SideModels;
 }
@@ -43,12 +40,6 @@ export function miniState(checkIn: CheckIn | null, clock: Clock): MiniState {
     return checkIn.busy ? 'busy' : 'free';
 }
 
-// Where a ticket sent now runs. Mini stays mini when it can't take the ticket, which then waits in line.
-export function chooseSide({ mode }: Pick<Settings, 'mode'>, checkIn: CheckIn | null, clock: Clock): Side {
-    if (mode !== 'auto') return mode;
-    return miniState(checkIn, clock) === 'free' ? 'mini' : 'cloud';
-}
-
 // One part of a name: letters, digits, dots, dashes and underscores, starting with a letter or a digit
 const PART = '[a-z0-9][a-z0-9._-]*';
 
@@ -64,7 +55,7 @@ export const isModelName = (side: Side, name: string) =>
     name.length <= MAX_NAME_CHARACTERS && SHAPES[side].test(name);
 
 const record = (value: unknown) => (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
-const isMode = (value: unknown): value is Mode => (MODES as readonly unknown[]).includes(value);
+const isSide = (value: unknown): value is Side => (SIDES as readonly unknown[]).includes(value);
 
 interface SavedSide {
     model?: string;
@@ -73,7 +64,7 @@ interface SavedSide {
 
 // The switch as it is stored: only what the owner set, so that the defaults still apply to the rest
 export interface Saved {
-    mode?: Mode;
+    mode?: Side;
     cloud: SavedSide;
     mini: SavedSide;
 }
@@ -87,7 +78,7 @@ function readSaved(stored: unknown): Saved {
             models: Array.isArray(models) ? models.filter((name): name is string => typeof name === 'string') : [],
         };
     };
-    return { mode: isMode(saved.mode) ? saved.mode : undefined, cloud: savedSide('cloud'), mini: savedSide('mini') };
+    return { mode: isSide(saved.mode) ? saved.mode : undefined, cloud: savedSide('cloud'), mini: savedSide('mini') };
 }
 
 // The stored switch, with `defaults` for the model of a side where the owner has picked none
@@ -121,7 +112,7 @@ export const SWITCH_MESSAGES = {
 };
 
 export type SwitchChange =
-    | { action: 'mode'; mode: Mode }
+    | { action: 'mode'; mode: Side }
     | { action: 'choose' | 'add' | 'remove'; side: Side; model: string };
 
 export type Applied = { saved: Saved } | { status: 400 | 409; error: string };
@@ -131,8 +122,8 @@ export function applyChange(stored: unknown, defaults: Record<Side, string>, cha
     const saved = readSaved(stored);
     const { action, mode, side, model } = record(change);
     const unknown = { status: 400 as const, error: SWITCH_MESSAGES.change };
-    if (action === 'mode') return isMode(mode) ? { saved: { ...saved, mode } } : unknown;
-    if ((side !== 'cloud' && side !== 'mini') || typeof model !== 'string') return unknown;
+    if (action === 'mode') return isSide(mode) ? { saved: { ...saved, mode } } : unknown;
+    if (!isSide(side) || typeof model !== 'string') return unknown;
 
     const name = model.trim();
     // The side as the owner sees it, with the default

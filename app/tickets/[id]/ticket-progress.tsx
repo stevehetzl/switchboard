@@ -101,80 +101,82 @@ export default function TicketProgress({ id, initial }: { id: string; initial: T
     // What became of the proposal
     const decided = view.steps.find((step) => step.name === 'change');
     return (
-        <div className="columns ticket">
-            <div>
-                <p className="panel said" lang={view.language}>
-                    {view.text}
-                </p>
-                <h2 className="path-title">Path</h2>
-                <p className="muted">
-                    {done && view.outcome
-                        ? progress.OUTCOME_LABELS[view.outcome]
-                        : view.status === 'waiting'
-                          ? progress.OUTCOME_LABELS.needs_approval
-                          : view.status === 'queued'
-                            ? 'Waiting to start…'
-                            : view.miniAway
-                              ? 'Waiting for the Mac mini…'
-                              : 'Working on it…'}
-                </p>
-                <p role="status" className="warning">
-                    {trouble}
-                </p>
-                <p role="status" className="warning">
-                    {view.miniAway && progress.MINI_AWAY_LABELS[view.miniAway]}
-                </p>
-                <ol className="path">
-                    {progress.pathOf(view).map((node, index) => (
-                        <Node key={index} node={node} failed={view.outcome === 'failed'} />
-                    ))}
-                </ol>
-            </div>
-            {view.status === 'waiting' && <Decision id={id} view={view} onSettled={() => setRound((n) => n + 1)} />}
-            {!done && view.status !== 'waiting' && (
-                <div className="result">
-                    <h2>Reply</h2>
-                    <p className="notice">It shows here once the agent is done.</p>
-                </div>
-            )}
-            {done && (
-                <div className="result">
-                    <h2>Reply</h2>
-                    <p className="panel said" lang={progress.replyLang(view)}>
-                        {view.reply}
+        <>
+            <p className="panel said" lang={view.language}>
+                {view.text}
+            </p>
+            <div className="columns ticket">
+                <div>
+                    <h2>Path</h2>
+                    <p className="muted">
+                        {done && view.outcome
+                            ? progress.OUTCOME_LABELS[view.outcome]
+                            : view.status === 'waiting'
+                              ? progress.OUTCOME_LABELS.needs_approval
+                              : view.status === 'queued'
+                                ? 'Waiting to start…'
+                                : view.miniAway
+                                  ? 'Waiting for the Mac mini…'
+                                  : 'Working on it…'}
                     </p>
-                    {decided && <p>{decided.result}</p>}
-                    {view.outcome === 'needs_approval' && (
-                        <p>This ticket ran before approvals could be given. Nothing was changed.</p>
-                    )}
-                    <dl className="totals">
-                        <div>
-                            <dt>Ran on</dt>
-                            <dd>{progress.SIDE_LABELS[view.side]}</dd>
-                        </div>
-                        <div>
-                            <dt>Total time</dt>
-                            <dd>{view.totalMs === null ? 'not known' : progress.duration(view.totalMs)}</dd>
-                        </div>
-                        <div>
-                            <dt>Total cost</dt>
-                            <dd>{progress.cost(view.costUsd)}</dd>
-                        </div>
-                        <div>
-                            <dt>Tokens</dt>
-                            <dd>{progress.tokens(view.tokensIn, view.tokensOut)}</dd>
-                        </div>
-                    </dl>
+                    <p role="status" className="warning">
+                        {trouble}
+                    </p>
+                    <p role="status" className="warning">
+                        {view.miniAway && progress.MINI_AWAY_LABELS[view.miniAway]}
+                    </p>
+                    <ol className="path">
+                        {progress.pathOf(view).map((node, index) => (
+                            <Node key={index} node={node} failed={view.outcome === 'failed'} />
+                        ))}
+                    </ol>
                 </div>
-            )}
-            <ul role="log" aria-label="Progress" className="sr-only">
-                {said.map(({ text, reply, lang }, index) => (
-                    <li key={index}>
-                        {text}
-                        {reply !== undefined && <span lang={lang}> {reply}</span>}
-                    </li>
-                ))}
-            </ul>
-        </div>
+                {view.status === 'waiting' && <Decision id={id} view={view} onSettled={() => setRound((n) => n + 1)} />}
+                {!done && view.status !== 'waiting' && (
+                    <div className="result">
+                        <h2>Reply</h2>
+                        <p className="notice">It shows here once the agent is done.</p>
+                    </div>
+                )}
+                {done && (
+                    <div className="result">
+                        <h2>Reply</h2>
+                        <p className="panel said" lang={progress.replyLang(view)}>
+                            {view.reply}
+                        </p>
+                        {decided && <p>{decided.result}</p>}
+                        {view.outcome === 'needs_approval' && (
+                            <p>This ticket ran before approvals could be given. Nothing was changed.</p>
+                        )}
+                        <dl className="totals">
+                            <div>
+                                <dt>Ran on</dt>
+                                <dd>{progress.SIDE_LABELS[view.side]}</dd>
+                            </div>
+                            <div>
+                                <dt>Total time</dt>
+                                <dd>{view.totalMs === null ? 'not known' : progress.duration(view.totalMs)}</dd>
+                            </div>
+                            <div>
+                                <dt>Total cost</dt>
+                                <dd>{progress.cost(view.costUsd)}</dd>
+                            </div>
+                            <div>
+                                <dt>Tokens</dt>
+                                <dd>{progress.tokens(view.tokensIn, view.tokensOut)}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                )}
+                <ul role="log" aria-label="Progress" className="sr-only">
+                    {said.map(({ text, reply, lang }, index) => (
+                        <li key={index}>
+                            {text}
+                            {reply !== undefined && <span lang={lang}> {reply}</span>}
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        </>
     );
 }

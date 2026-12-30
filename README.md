@@ -46,8 +46,6 @@ the next ticket, with no deploy.
 
 - **Cloud** (the default) and **Mini** send every new ticket to that side. On Mini, tickets wait in
   line while the mini is offline or not ready, and the pages say so.
-- **Auto** uses the mini when its worker checked in during the last 2 minutes, is ready and isn't
-  busy, and otherwise the cloud.
 - Each side's model is chosen from a list the owner adds to and removes from. A cloud model is named
   `maker/model`, a mini model `model:tag`, never with a host.
 - A ticket keeps the side and model it started with, also after a pause for approval.
