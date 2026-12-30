@@ -118,6 +118,8 @@ export interface Listed {
     side: Side;
     status: Run['status'];
     outcome: Outcome | null;
+    // The run's `review.language`, which it has once it has paused or ended
+    language: string | null;
 }
 
 // How often a run is carried out before it is given up: the next claim ends it as failed. A pause starts
@@ -165,10 +167,11 @@ const SENT = `select count(*)::int as "day",
 
 // Each ticket with its latest run, the newest ticket first
 const LIST = `select tickets.id, tickets.text, tickets.created_at as "createdAt",
-        latest.side, latest.status, latest.outcome
+        latest.side, latest.status, latest.outcome, latest.review ->> 'language' as "language"
     from tickets
     join lateral (
-        select side, status, outcome from runs where ticket_id = tickets.id order by created_at desc, id desc limit 1
+        select side, status, outcome, review from runs
+        where ticket_id = tickets.id order by created_at desc, id desc limit 1
     ) latest on true
     order by tickets.created_at desc, tickets.id desc
     limit $1 offset $2`;

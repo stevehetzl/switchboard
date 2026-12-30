@@ -107,7 +107,8 @@ export function fakeStoreDatabase() {
                 const latest = [...runs.values()].filter((r) => r.ticketId === id).at(-1);
                 if (!latest) return [];
                 const { side, status, outcome } = latest;
-                return [{ id, text, createdAt, side, status, outcome }];
+                const language = sql.includes("review ->> 'language'") ? (latest.review?.language ?? null) : undefined;
+                return [{ id, text, createdAt, side, status, outcome, language }];
             });
             return listed.slice(offset, offset + limit);
         }

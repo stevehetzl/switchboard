@@ -55,7 +55,9 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
                     <ul className="tickets">
                         {listed.tickets.map((ticket) => (
                             <li key={ticket.id}>
-                                <Link href={`/tickets/${ticket.id}`}>{start(ticket.text)}</Link>
+                                <Link href={`/tickets/${ticket.id}`} lang={ticket.language}>
+                                    {start(ticket.text)}
+                                </Link>
                                 <p className="meta">
                                     {when(ticket.createdAt)} · {SIDE_LABELS[ticket.side]} · {standing(ticket)}
                                 </p>
