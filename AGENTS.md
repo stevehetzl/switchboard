@@ -23,7 +23,7 @@ Decided by the owner:
   with thinking off. Requests to OpenRouter always send `data_collection: "deny"`.
 - **One Postgres database**, on Neon, holds the queue, the switch, the shop, the results and LangGraph's
   saved state. Use plain Postgres and nothing specific to Neon.
-- **The switch** is Cloud (the default), Auto or Mini. Only the signed-in owner changes it. A ticket keeps
+- **The switch** is Cloud (the default) or Mini. Only the signed-in owner changes it. A ticket keeps
   the side and model it started with.
 - **Money or a change to an order pauses for approval.** Visitors approve or decline on their own tickets;
   the owner can act on any. There are no accounts for visitors.
@@ -33,13 +33,14 @@ Decided by the owner:
 - **The owner** signs in with GitHub and is known by the account's numeric id. They see all tickets
   and have no limit on how many they send, and theirs don't count toward the site's 100. The 1,000
   characters and OpenRouter's credit limit still hold.
+- **The switch's panel is public**, with each side's models, tickets and spend for the day, and the side
+  that takes the next ticket. The owner clicks a side to switch to it. Everyone sees the same controls:
+  for anyone but the owner they're disabled, and a tooltip says why.
 - **Scorecards** go to agent-console (https://github.com/stevehetzl/agent-console), not to a page here.
 
 Chosen while building, and not yet confirmed by the owner:
 
 - **The mini is online** when it checked in during the last 2 minutes.
-- **The switch's panel is public**, with each side's tickets and spend for the day, and the side that takes
-  the next ticket. The controls are the owner's, and only they show whether it's set to Cloud, Auto or Mini.
 - **A day on the panel** starts at midnight UTC. The page doesn't say so.
 - **A run is given up** after 5 claims that didn't finish it: it ends as failed, with a reply that says
   a person will read the ticket. A pause for approval starts the count again, and a claim given back on

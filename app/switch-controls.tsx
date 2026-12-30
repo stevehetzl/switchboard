@@ -2,24 +2,26 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent } from 'react';
 import type { Side } from '@/lib/model.ts';
-import { SIDE_LABELS } from '@/lib/progress.ts';
-import { MODE_LABELS, MODES, SIDES } from '@/lib/switch.ts';
-import type { Mode, SideModels, SwitchChange } from '@/lib/switch.ts';
+import type { Panel } from '@/lib/panel.ts';
+import { cost, SIDE_LABELS, when } from '@/lib/progress.ts';
+import { SIDES } from '@/lib/switch.ts';
+import type { SwitchChange } from '@/lib/switch.ts';
 
 const NOT_CHANGED = 'The switch was not changed. Check your connection and try again.';
 
-// The owner's controls, with the two sides (`children`) between the switch and the models. After a change the page is read again, so that it shows what was saved.
-export default function SwitchControls({
-    mode,
-    models,
-    children,
-}: {
-    mode: Mode;
-    models: Record<Side, SideModels>;
-    children: ReactNode;
-}) {
+const MINI_STATES: Record<Panel['mini']['state'], string> = {
+    offline: 'Offline',
+    not_ready: 'Online, but not ready',
+    busy: 'Online and busy',
+    free: 'Online and ready',
+};
+
+// The two sides, to click on, and the models of each. Everyone sees them, but they work only for the owner.
+// After a change the page is read again, so that it shows what was saved.
+export default function SwitchControls({ panel, owner }: { panel: Panel; owner: boolean }) {
+    const { mode, models, mini } = panel;
     const router = useRouter();
     // Shown by the control that failed: the switch, or one side's models
     const [error, setError] = useState<{ at: 'mode' | Side; text: string }>();
@@ -29,7 +31,7 @@ export default function SwitchControls({
     const busy = sending || refreshing;
 
     async function send(change: SwitchChange): Promise<boolean> {
-        if (busy) return false;
+        if (busy || !owner) return false;
         const at = change.action === 'mode' ? 'mode' : change.side;
         setSending(true);
         setError(undefined);
@@ -57,31 +59,42 @@ export default function SwitchControls({
 
     // Buttons are not disabled while a change is sent, which would take the focus away
     return (
-        <div className="controls">
-            <fieldset className="positions">
-                <legend className="sr-only">Run new tickets on</legend>
-                {MODES.map((one) => (
-                    <button
-                        key={one}
-                        type="button"
-                        aria-pressed={mode === one}
-                        aria-disabled={busy}
-                        onClick={() => send({ action: 'mode', mode: one })}
-                    >
-                        {MODE_LABELS[one]}
-                    </button>
-                ))}
-            </fieldset>
+        <>
+            <div className={owner ? undefined : 'locked'}>
+                <ul className="sides">
+                    {SIDES.map((side) => (
+                        <li key={side} className={mode === side ? 'side on' : 'side'}>
+                            <h2>
+                                {/* It covers the whole box. Not disabled for a visitor, so that the keyboard gets
+                                    to it and the reason is read out. */}
+                                <button
+                                    type="button"
+                                    aria-pressed={mode === side}
+                                    aria-disabled={!owner || busy}
+                                    aria-describedby={owner ? undefined : 'sides-locked'}
+                                    onClick={() => mode !== side && send({ action: 'mode', mode: side })}
+                                >
+                                    {SIDE_LABELS[side]}
+                                </button>{' '}
+                                {mode === side && <span>Next ticket goes here</span>}
+                            </h2>
+                            <SideFacts side={side} panel={panel} />
+                        </li>
+                    ))}
+                </ul>
+                {!owner && <Locked id="sides-locked" />}
+            </div>
             <p role="alert" className="warning">
                 {error?.at === 'mode' && error.text}
             </p>
-            {children}
-            <details>
-                <summary>Change models</summary>
+            {mode === 'mini' && (mini.state === 'offline' || mini.state === 'not_ready') && (
+                <p className="warning">New tickets wait in line until the Mac mini can take them.</p>
+            )}
+            <div className={owner ? 'models' : 'models locked'}>
                 {SIDES.map((side) => (
                     <form key={side} onSubmit={(event) => add(event, side)}>
-                        <h3>{SIDE_LABELS[side]} models</h3>
-                        <ul className="models">
+                        <h2>{SIDE_LABELS[side]} models</h2>
+                        <ul>
                             {models[side].models.map((model) => (
                                 <li key={model}>
                                     <span>{model}</span>
@@ -91,6 +104,7 @@ export default function SwitchControls({
                                         <>
                                             <button
                                                 type="button"
+                                                disabled={!owner}
                                                 aria-disabled={busy}
                                                 aria-label={`Use ${model}`}
                                                 onClick={() => send({ action: 'choose', side, model })}
@@ -99,6 +113,7 @@ export default function SwitchControls({
                                             </button>
                                             <button
                                                 type="button"
+                                                disabled={!owner}
                                                 aria-disabled={busy}
                                                 aria-label={`Remove ${model}`}
                                                 onClick={() => send({ action: 'remove', side, model })}
@@ -117,10 +132,11 @@ export default function SwitchControls({
                                 autoCapitalize="none"
                                 autoComplete="off"
                                 spellCheck={false}
+                                disabled={!owner}
                                 value={names[side]}
                                 onChange={(event) => setNames((now) => ({ ...now, [side]: event.target.value }))}
                             />
-                            <button type="submit" aria-disabled={busy}>
+                            <button type="submit" disabled={!owner} aria-disabled={busy}>
                                 Add
                             </button>
                         </p>
@@ -129,7 +145,49 @@ export default function SwitchControls({
                         </p>
                     </form>
                 ))}
-            </details>
-        </div>
+                {!owner && <Locked id="models-locked" />}
+            </div>
+        </>
+    );
+}
+
+// Shown over a part that is disabled, while the pointer or the focus is on it
+function Locked({ id }: { id: string }) {
+    return (
+        <p role="tooltip" id={id} className="tooltip">
+            Only the site&rsquo;s owner can change this
+        </p>
+    );
+}
+
+function SideFacts({ side, panel: { models, mini, sides } }: { side: Side; panel: Panel }) {
+    const { inLine, tickets, costUsd, unpriced } = sides[side];
+    return (
+        <>
+            <p>{models[side].model}</p>
+            {side === 'mini' && (
+                <p>
+                    {MINI_STATES[mini.state]}.
+                    {mini.lastCheckIn && ` Last checked in at ${when(mini.lastCheckIn)}.`}
+                </p>
+            )}
+            <dl>
+                <div>
+                    <dt>In line</dt>
+                    <dd>{inLine}</dd>
+                </div>
+                <div>
+                    <dt>Tickets today</dt>
+                    <dd>{tickets}</dd>
+                </div>
+                <div>
+                    <dt>Spend today</dt>
+                    <dd>
+                        {unpriced > 0 && 'at least '}
+                        {cost(costUsd)}
+                    </dd>
+                </div>
+            </dl>
+        </>
     );
 }

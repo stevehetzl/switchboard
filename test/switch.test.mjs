@@ -8,7 +8,6 @@ import { createFileShop } from '../lib/shop.ts';
 import { createStore } from '../lib/store.ts';
 import {
     applyChange,
-    chooseSide,
     isModelName,
     MAX_MODELS,
     miniState,
@@ -38,24 +37,15 @@ const MINI = {
     'never seen': null,
 };
 
-test('each setting, with the mini ready, busy, not ready and offline', () => {
-    const expected = {
-        cloud: ['cloud', 'cloud', 'cloud', 'cloud', 'cloud'],
-        auto: ['mini', 'cloud', 'cloud', 'cloud', 'cloud'],
-        mini: ['mini', 'mini', 'mini', 'mini', 'mini'],
-    };
-    for (const [mode, sides] of Object.entries(expected)) {
-        const chosen = Object.values(MINI).map((checkIn) => chooseSide({ mode }, checkIn, clock));
-        assert.deepEqual(chosen, sides, mode);
-    }
+test('the mini is ready, busy, not ready or offline', () => {
     assert.deepEqual(
         Object.values(MINI).map((checkIn) => miniState(checkIn, clock)),
         ['free', 'busy', 'not_ready', 'offline', 'offline'],
     );
     // Lately is up to the limit, by the clock that is passed in
     const edge = { at: ago(ONLINE_SECONDS), ready: true, busy: false };
-    assert.equal(chooseSide({ mode: 'auto' }, edge, clock), 'mini');
-    assert.equal(chooseSide({ mode: 'auto' }, edge, () => new Date(NOW.getTime() + 1)), 'cloud');
+    assert.equal(miniState(edge, clock), 'free');
+    assert.equal(miniState(edge, () => new Date(NOW.getTime() + 1)), 'offline');
 });
 
 test('what a check-in does not say counts against the mini', () => {
@@ -72,11 +62,11 @@ test('with nothing saved, the switch is on Cloud with the default models', () =>
         cloud: { model: MODELS.cloud, models: [MODELS.cloud] },
         mini: { model: MODELS.mini, models: [MODELS.mini] },
     };
-    for (const stored of [null, undefined, 'mini', {}, { mode: 'both', cloud: { model: 4, models: 'x' } }]) {
+    for (const stored of [null, undefined, 'mini', {}, { mode: 'auto' }, { mode: 'both', cloud: { model: 4, models: 'x' } }]) {
         assert.deepEqual(readSettings(stored, MODELS), fresh);
     }
     // The model in use is always on the list
-    const stored = { mode: 'auto', mini: { model: 'other', models: ['third', 7] } };
+    const stored = { mode: 'mini', mini: { model: 'other', models: ['third', 7] } };
     assert.deepEqual(readSettings(stored, MODELS).mini, { model: 'other', models: ['other', 'third'] });
 });
 
@@ -142,6 +132,7 @@ test('the owner adds, chooses and removes models', () => {
         'mini',
         {},
         { action: 'mode', mode: 'both' },
+        { action: 'mode', mode: 'auto' },
         { action: 'add', side: 'third', model: 'maker/model' },
         { action: 'add', side: '__proto__', model: 'maker/model' },
         { action: 'add', side: 'cloud' },
@@ -155,8 +146,8 @@ test('the defaults apply until the owner picks a model', () => {
     const later = { cloud: 'maker/later-model', mini: 'later-model:9b' };
     const after = (...changes) => changes.reduce((stored, change) => applyChange(stored, MODELS, change).saved, null);
 
-    const moved = after({ action: 'mode', mode: 'auto' });
-    assert.deepEqual(readSettings(moved, later), { ...readSettings(null, later), mode: 'auto' });
+    const moved = after({ action: 'mode', mode: 'mini' });
+    assert.deepEqual(readSettings(moved, later), { ...readSettings(null, later), mode: 'mini' });
 
     // Adding and removing pick nothing, and don't keep the old default on the list
     const added = after(
@@ -241,7 +232,7 @@ test("the owner's change is saved, and counts for the next ticket", async () => 
 
 test('changes are made one at a time, behind a lock', async () => {
     const { db, change } = setup();
-    await change({ action: 'mode', mode: 'auto' });
+    await change({ action: 'mode', mode: 'mini' });
     const [begin, lock, read, write, commit] = db.log;
     assert.deepEqual([begin, commit], ['begin', 'commit']);
     assert.match(lock, /^select pg_advisory_xact_lock/);
@@ -249,19 +240,20 @@ test('changes are made one at a time, behind a lock', async () => {
     assert.match(write, /^insert into settings/);
 });
 
-test('on Auto, a ticket goes to the mini only when it is online, ready and free', async () => {
+test('a ticket goes to the side that is set, whatever the mini says of itself', async () => {
     const { db, change, send, run } = setup();
-    await change({ action: 'mode', mode: 'auto' });
     const side = async () => run(await send()).side;
-    assert.equal(await side(), 'cloud');
-    for (const [checkIn, seconds, expected] of [
-        [{ ready: true, busy: false }, 0, 'mini'],
-        [{ ready: true, busy: true }, 0, 'cloud'],
-        [{ ready: false, busy: false }, 0, 'cloud'],
-        [{ ready: true, busy: false }, ONLINE_SECONDS + 1, 'cloud'],
-    ]) {
-        db.checkIn(checkIn, seconds);
-        assert.equal(await side(), expected, JSON.stringify([checkIn, seconds]));
+    for (const mode of ['mini', 'cloud']) {
+        await change({ action: 'mode', mode });
+        for (const [checkIn, seconds] of [
+            [{ ready: true, busy: false }, 0],
+            [{ ready: true, busy: true }, 0],
+            [{ ready: false, busy: false }, 0],
+            [{ ready: true, busy: false }, ONLINE_SECONDS + 1],
+        ]) {
+            db.checkIn(checkIn, seconds);
+            assert.equal(await side(), mode, JSON.stringify([checkIn, seconds]));
+        }
     }
 });
 
@@ -350,7 +342,7 @@ test('the panel shows the mini, what waits in line, and today for each side', as
     const { db, tickets, change, send } = setup();
     const empty = { inLine: 0, tickets: 0, costUsd: 0, unpriced: 0 };
     const first = await readPanel(tickets);
-    assert.deepEqual([first.mode, first.next, first.mini], ['cloud', 'cloud', { state: 'offline', lastCheckIn: null }]);
+    assert.deepEqual([first.mode, first.mini], ['cloud', { state: 'offline', lastCheckIn: null }]);
     assert.deepEqual(first.sides, { cloud: empty, mini: empty });
 
     const web = worker(tickets);
@@ -360,7 +352,7 @@ test('the panel shows the mini, what waits in line, and today for each side', as
     await send();
     db.checkIn({ ready: true, busy: false }, 30);
     const panel = await readPanel(tickets);
-    assert.deepEqual([panel.mode, panel.next, panel.mini.state], ['mini', 'mini', 'free']);
+    assert.deepEqual([panel.mode, panel.mini.state], ['mini', 'free']);
     assert.equal(panel.mini.lastCheckIn.getTime(), -30_000);
     assert.deepEqual(panel.sides.cloud, { ...empty, tickets: 1, costUsd: 0.003 });
     assert.deepEqual(panel.sides.mini, { ...empty, inLine: 2, tickets: 2 });

@@ -1,16 +1,15 @@
 // What the web side does with the switch: show it to anyone, and change it for the owner.
 import type { Side } from './model.ts';
 import type { SideCount } from './store.ts';
-import { applyChange, chooseSide, miniState, SIDES, SWITCH_MESSAGES } from './switch.ts';
-import type { MiniState, Mode, SideModels } from './switch.ts';
+import { applyChange, miniState, SIDES, SWITCH_MESSAGES } from './switch.ts';
+import type { MiniState, SideModels } from './switch.ts';
 import { currentSwitch, isOwner } from './tickets.ts';
 import type { Tickets } from './tickets.ts';
 import { sameOrigin } from './visitor.ts';
 
 export interface Panel {
-    mode: Mode;
     // Where a ticket sent now would run
-    next: Side;
+    mode: Side;
     models: Record<Side, SideModels>;
     mini: { state: MiniState; lastCheckIn: Date | null };
     sides: Record<Side, Omit<SideCount, 'side'>>;
@@ -27,7 +26,6 @@ export async function readPanel(web: Pick<Tickets, 'store' | 'models'>): Promise
     };
     return {
         mode: settings.mode,
-        next: chooseSide(settings, checkIn, clock),
         models: { cloud: settings.cloud, mini: settings.mini },
         mini: { state: miniState(checkIn, clock), lastCheckIn: checkIn?.at ?? null },
         sides: Object.fromEntries(SIDES.map((side) => [side, countsOf(side)])) as Panel['sides'],
