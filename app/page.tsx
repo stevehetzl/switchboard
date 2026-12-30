@@ -19,23 +19,23 @@ export default async function Home() {
                 </p>
             </div>
             {!ready && <p className="message warning">{NOT_SET_UP}</p>}
-            <div className="columns">
+            <div className="columns home">
                 <TicketForm ready={ready} samples={samples.map(({ id, title, text }) => ({ id, title, text }))} />
                 {ready && <SwitchPanel />}
+                <section className="about" aria-labelledby="about">
+                    <h2 id="about">How it works</h2>
+                    <ol className="steps">
+                        <Step title="Sort">The model reads what the ticket is about, and code looks up the order.</Step>
+                        <Step title="Decide">
+                            Code, not the model, applies the refund policy. Danger words go straight to a person.
+                        </Step>
+                        <Step title="Draft and check">
+                            The model writes a reply from the facts. A second pass rejects one that makes something up.
+                        </Step>
+                        <Step title="Approve">A refund or cancellation waits until someone approves it.</Step>
+                    </ol>
+                </section>
             </div>
-            <section className="about" aria-labelledby="about">
-                <h2 id="about">How it works</h2>
-                <ol className="steps">
-                    <Step title="Sort">The model reads what the ticket is about, and code looks up the order.</Step>
-                    <Step title="Decide">
-                        Code, not the model, applies the refund policy. Danger words go straight to a person.
-                    </Step>
-                    <Step title="Draft and check">
-                        The model writes a reply from the facts. A second pass rejects one that makes something up.
-                    </Step>
-                    <Step title="Approve">A refund or cancellation waits until someone approves it.</Step>
-                </ol>
-            </section>
         </main>
     );
 }

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import type { Side } from '@/lib/model.ts';
 import { SIDE_LABELS } from '@/lib/progress.ts';
 import { MODE_LABELS, MODES, SIDES } from '@/lib/switch.ts';
@@ -10,10 +10,19 @@ import type { Mode, SideModels, SwitchChange } from '@/lib/switch.ts';
 
 const NOT_CHANGED = 'The switch was not changed. Check your connection and try again.';
 
-// The owner's controls. After a change the page is read again, so that it shows what was saved.
-export default function SwitchControls({ mode, models }: { mode: Mode; models: Record<Side, SideModels> }) {
+// The owner's controls, with the two sides (`children`) between the switch and the models. After a change the page is read again, so that it shows what was saved.
+export default function SwitchControls({
+    mode,
+    models,
+    children,
+}: {
+    mode: Mode;
+    models: Record<Side, SideModels>;
+    children: ReactNode;
+}) {
     const router = useRouter();
-    const [error, setError] = useState('');
+    // Shown by the control that failed: the switch, or one side's models
+    const [error, setError] = useState<{ at: 'mode' | Side; text: string }>();
     const [sending, setSending] = useState(false);
     const [refreshing, startRefresh] = useTransition();
     const [names, setNames] = useState<Record<Side, string>>({ cloud: '', mini: '' });
@@ -21,8 +30,9 @@ export default function SwitchControls({ mode, models }: { mode: Mode; models: R
 
     async function send(change: SwitchChange): Promise<boolean> {
         if (busy) return false;
+        const at = change.action === 'mode' ? 'mode' : change.side;
         setSending(true);
-        setError('');
+        setError(undefined);
         let saved = false;
         try {
             const response = await fetch('/api/switch', {
@@ -32,9 +42,9 @@ export default function SwitchControls({ mode, models }: { mode: Mode; models: R
             });
             saved = response.ok;
             if (saved) startRefresh(() => router.refresh());
-            else setError(((await response.json()) as { error?: string }).error ?? NOT_CHANGED);
+            else setError({ at, text: ((await response.json()) as { error?: string }).error ?? NOT_CHANGED });
         } catch {
-            setError(NOT_CHANGED);
+            setError({ at, text: NOT_CHANGED });
         }
         setSending(false);
         return saved;
@@ -49,7 +59,7 @@ export default function SwitchControls({ mode, models }: { mode: Mode; models: R
     return (
         <div className="controls">
             <fieldset className="positions">
-                <legend>Run new tickets on</legend>
+                <legend className="sr-only">Run new tickets on</legend>
                 {MODES.map((one) => (
                     <button
                         key={one}
@@ -63,56 +73,63 @@ export default function SwitchControls({ mode, models }: { mode: Mode; models: R
                 ))}
             </fieldset>
             <p role="alert" className="warning">
-                {error}
+                {error?.at === 'mode' && error.text}
             </p>
-            {SIDES.map((side) => (
-                <form key={side} onSubmit={(event) => add(event, side)}>
-                    <h3>{SIDE_LABELS[side]} models</h3>
-                    <ul className="models">
-                        {models[side].models.map((model) => (
-                            <li key={model}>
-                                <span>{model}</span>
-                                {model === models[side].model ? (
-                                    <span className="meta">in use</span>
-                                ) : (
-                                    <>
-                                        <button
-                                            type="button"
-                                            aria-disabled={busy}
-                                            aria-label={`Use ${model}`}
-                                            onClick={() => send({ action: 'choose', side, model })}
-                                        >
-                                            Use
-                                        </button>
-                                        <button
-                                            type="button"
-                                            aria-disabled={busy}
-                                            aria-label={`Remove ${model}`}
-                                            onClick={() => send({ action: 'remove', side, model })}
-                                        >
-                                            Remove
-                                        </button>
-                                    </>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                    <p className="add">
-                        <input
-                            aria-label={`Model to add for ${SIDE_LABELS[side]}`}
-                            placeholder={side === 'cloud' ? 'maker/model' : 'model:tag'}
-                            autoCapitalize="none"
-                            autoComplete="off"
-                            spellCheck={false}
-                            value={names[side]}
-                            onChange={(event) => setNames((now) => ({ ...now, [side]: event.target.value }))}
-                        />
-                        <button type="submit" aria-disabled={busy}>
-                            Add
-                        </button>
-                    </p>
-                </form>
-            ))}
+            {children}
+            <details>
+                <summary>Change models</summary>
+                {SIDES.map((side) => (
+                    <form key={side} onSubmit={(event) => add(event, side)}>
+                        <h3>{SIDE_LABELS[side]} models</h3>
+                        <ul className="models">
+                            {models[side].models.map((model) => (
+                                <li key={model}>
+                                    <span>{model}</span>
+                                    {model === models[side].model ? (
+                                        <span className="meta">in use</span>
+                                    ) : (
+                                        <>
+                                            <button
+                                                type="button"
+                                                aria-disabled={busy}
+                                                aria-label={`Use ${model}`}
+                                                onClick={() => send({ action: 'choose', side, model })}
+                                            >
+                                                Use
+                                            </button>
+                                            <button
+                                                type="button"
+                                                aria-disabled={busy}
+                                                aria-label={`Remove ${model}`}
+                                                onClick={() => send({ action: 'remove', side, model })}
+                                            >
+                                                Remove
+                                            </button>
+                                        </>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                        <p className="add">
+                            <input
+                                aria-label={`Model to add for ${SIDE_LABELS[side]}`}
+                                placeholder={side === 'cloud' ? 'maker/model' : 'model:tag'}
+                                autoCapitalize="none"
+                                autoComplete="off"
+                                spellCheck={false}
+                                value={names[side]}
+                                onChange={(event) => setNames((now) => ({ ...now, [side]: event.target.value }))}
+                            />
+                            <button type="submit" aria-disabled={busy}>
+                                Add
+                            </button>
+                        </p>
+                        <p role="alert" className="warning">
+                            {error?.at === side && error.text}
+                        </p>
+                    </form>
+                ))}
+            </details>
         </div>
     );
 }

@@ -6,7 +6,7 @@ import type { Panel } from '@/lib/panel.ts';
 import { cost, SIDE_LABELS, when } from '@/lib/progress.ts';
 import { SESSION_COOKIE } from '@/lib/session.ts';
 import { NOT_SET_UP } from '@/lib/setup.ts';
-import { MODE_LABELS, SIDES } from '@/lib/switch.ts';
+import { SIDES } from '@/lib/switch.ts';
 import { isOwner } from '@/lib/tickets.ts';
 import SwitchControls from './switch-controls';
 
@@ -31,24 +31,32 @@ async function read(session: string | undefined) {
 // Where tickets run, for everyone to see. The owner also gets the controls; the server checks each change.
 export default async function SwitchPanel() {
     const { panel, owner, problem } = await read((await cookies()).get(SESSION_COOKIE)?.value);
+    const sides = panel && (
+        <ul className="sides">
+            {SIDES.map((side) => (
+                <SideCard key={side} side={side} panel={panel} />
+            ))}
+        </ul>
+    );
     return (
-        <section aria-labelledby="switch-title">
+        <section className="switch" aria-labelledby="switch-title">
             <h2 id="switch-title">Where it runs</h2>
             {problem && <p className="warning">{problem}</p>}
             {panel && (
                 <>
-                    <ul className="sides">
-                        {SIDES.map((side) => (
-                            <SideCard key={side} side={side} panel={panel} />
-                        ))}
-                    </ul>
+                    {owner ? (
+                        <SwitchControls mode={panel.mode} models={panel.models}>
+                            {sides}
+                        </SwitchControls>
+                    ) : (
+                        <>
+                            <p className="notice">The site&rsquo;s owner picks which one answers.</p>
+                            {sides}
+                        </>
+                    )}
                     {panel.mode === 'mini' && (panel.mini.state === 'offline' || panel.mini.state === 'not_ready') && (
                         <p className="warning">New tickets wait in line until the Mac mini can take them.</p>
                     )}
-                    <p className="notice">
-                        Set to <strong>{MODE_LABELS[panel.mode]}</strong>. Today starts at midnight UTC.
-                    </p>
-                    {owner && <SwitchControls mode={panel.mode} models={panel.models} />}
                 </>
             )}
         </section>
@@ -66,10 +74,8 @@ function SideCard({ side, panel }: { side: Side; panel: Panel }) {
             <p>{panel.models[side].model}</p>
             {side === 'mini' && (
                 <p>
-                    {MINI_STATES[panel.mini.state]}.{' '}
-                    {panel.mini.lastCheckIn
-                        ? `Last checked in at ${when(panel.mini.lastCheckIn)}.`
-                        : 'It has never checked in.'}
+                    {MINI_STATES[panel.mini.state]}.
+                    {panel.mini.lastCheckIn && ` Last checked in at ${when(panel.mini.lastCheckIn)}.`}
                 </p>
             )}
             <dl>

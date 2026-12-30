@@ -18,7 +18,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <footer>
                     <div className="wrap">
                         <p>
-                            Built by <a href="https://stevehetzel.com">Steve Hetzel</a>.
+                            Built by <a href="https://stevehetzel.com">Steve Hetzel</a>
                         </p>
                     </div>
                 </footer>

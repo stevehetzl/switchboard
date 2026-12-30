@@ -5,6 +5,9 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { LIMIT_MESSAGES, LIMITS } from '@/lib/limits.ts';
 
+// The samples shown at first, one of each kind. A button shows the rest after them.
+const SHOWN = ['refund-allowed', 'cancel-order', 'product-question'];
+
 const NOT_SENT = 'Your ticket was not sent. Check your connection and try again.';
 
 export default function TicketForm({
@@ -19,7 +22,10 @@ export default function TicketForm({
     const [error, setError] = useState('');
     const [filled, setFilled] = useState('');
     const [sending, setSending] = useState(false);
+    const [allSamples, setAllSamples] = useState(false);
     const length = text.trim().length;
+    const shown = samples.filter(({ id }) => SHOWN.includes(id));
+    const rest = samples.filter(({ id }) => !SHOWN.includes(id));
 
     async function send(event: FormEvent) {
         event.preventDefault();
@@ -83,7 +89,7 @@ export default function TicketForm({
             </p>
             <fieldset className="samples">
                 <legend>Or fill the box with a sample ticket</legend>
-                {samples.map((sample) => (
+                {(allSamples ? [...shown, ...rest] : shown).map((sample) => (
                     <button
                         key={sample.id}
                         type="button"
@@ -97,6 +103,16 @@ export default function TicketForm({
                         {sample.title}
                     </button>
                 ))}
+                {rest.length > 0 && (
+                    <button
+                        type="button"
+                        className="more"
+                        aria-expanded={allSamples}
+                        onClick={() => setAllSamples(!allSamples)}
+                    >
+                        {allSamples ? 'Show fewer' : `${rest.length} more`}
+                    </button>
+                )}
             </fieldset>
             <p role="status" className="sr-only">
                 {filled}
