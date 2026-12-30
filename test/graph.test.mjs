@@ -268,6 +268,15 @@ test('a ticket that the sort gives to a person goes to one, in its language', as
     assert.deepEqual(names, ['rules', 'sort', 'handoff']);
 });
 
+test('a ticket in a third language that goes to a person gets the holding reply in English', async () => {
+    const { state } = await run('Bonjour, je voudrais parler à une personne.', {
+        sort: sorted('other', null, { language: 'fr', needsPerson: true }),
+    });
+    assert.equal(state.language, 'fr');
+    assert.equal(state.outcome, 'person');
+    assert.equal(state.reply, HOLDING_REPLY.en);
+});
+
 test('a danger word sends the ticket to a person before any model runs', async () => {
     const dangers = {
         en: [

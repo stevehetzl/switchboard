@@ -32,6 +32,13 @@ const scripts = {
         draft: 'A refund of $14 is possible for order A1042. It waits for approval.',
         category: 'refund',
     },
+    // One lamp, so there is no part to read in a language that code has no words for
+    french: {
+        orderId: 'A1031',
+        text: 'Bonjour, je voudrais un remboursement pour la commande A1031.',
+        draft: 'Un remboursement de $65 est possible pour la commande A1031. Il attend une approbation.',
+        category: 'refund',
+    },
     cancel: {
         orderId: 'A1047',
         text: 'Please cancel order A1047.',
@@ -229,6 +236,16 @@ test('a Spanish ticket is told in Spanish what was done', async () => {
     await pickUp(worker, sent.runId);
     const { reply } = await store.findRun(sent.runId);
     assert.equal(reply, 'Gracias por esperar. Se ha aprobado el reembolso del pedido A1042 y hemos reembolsado $28.');
+});
+
+test('a ticket in a third language is told in English what was done', async () => {
+    const { store, sent, worker, decide, view } = await setup('french', { language: 'fr' });
+    // The model's draft is in the ticket's language
+    assert.equal((await view()).reply, scripts.french.draft);
+    await decide('approve');
+    await pickUp(worker, sent.runId);
+    const { reply } = await store.findRun(sent.runId);
+    assert.equal(reply, 'Thank you for waiting. The refund for order A1031 was approved, and we have refunded $65.');
 });
 
 test("an edited Spanish reply keeps the approver's words, with what was done under them", async () => {
