@@ -412,6 +412,112 @@ test('a part of an order, or what code can’t tell, is not a cancellation of th
     await cancels('A1048', false, ['Bitte stornieren Sie meine Bestellung A1048.'], 'de');
 });
 
+test('a cancellation that may mean a thing that code doesn’t know is not of the whole order', async () => {
+    await cancels('A1048', false, [
+        'About order A1048: the lid. Please cancel it.',
+        'Order A1048, lid. Please cancel.',
+        'The lid on order A1048 is the wrong colour, cancel it.',
+        'The glass lid from A1048. Can you cancel it all?',
+        'Please cancel order A1048, the lid.',
+        'Please cancel my order (A1048): the glass lid.',
+        'Cancel order A1048. The lid.',
+        'Please cancel order A1048, the lid, please.',
+        'Please cancel order A1048, the lid, thanks.',
+        'Please cancel order A1048, the lid thank you.',
+        'Please cancel order A1048, please, the lid.',
+        'Cancel order A1048, a lid.',
+        'Cancel order A1048, lid.',
+        'Cancel order A1048, the lid from it.',
+        'Cancel order A1048, the lid - thanks.',
+        'Can you cancel order A1048? The lid.',
+        'Cancel order A1048! The lid.',
+        'Cancel order A1048 the lid.',
+        'Cancel order A1048, the lid with the knob.',
+        'Cancel order A1048, the small round glass lid.',
+        'Cancel order A1048, thanks. The lid.',
+        // Before a request that names the order
+        'About order A1048: the lid. Please cancel order A1048.',
+        'The lid. Cancel order A1048 please.',
+        'About the lid. I want to cancel my order A1048.',
+        'For the lid, please cancel order A1048.',
+        // A request that only points, with the order named further on
+        'About order A1048: the lid. Please cancel it. Please confirm the cancellation of the order.',
+        'About order A1048: the lid. Please cancel it. Let me know when you cancel the order.',
+        // Words for all of it that are said of something else
+        'About order A1048: the lid. Please cancel it. Thanks for everything.',
+        'About order A1048: the lid. Please cancel it. The whole thing has been a pain.',
+    ]);
+    await cancels(
+        'A1048',
+        false,
+        [
+            'La tapa del pedido A1048. Quiero cancelarlo.',
+            'Es por la tapa. Cancelen el pedido A1048.',
+            'Cancelen el pedido A1048, la tapa.',
+            'Cancelen el pedido A1048, la tapa, por favor.',
+            'Cancelen el pedido A1048, una tapa gracias.',
+            'La tapa del pedido A1048. Quiero cancelarlo. Gracias por todo el pedido.',
+        ],
+        'es',
+    );
+    await cancels('A1049', false, ['The zips on the linen cushion covers from A1049. Please cancel them all.']);
+    // What is next to a request by name is read whatever it says, so this costs a person a look
+    await cancels('A1049', false, ['Cancel order A1049. The kitchen is not ready for new things.']);
+    // A request by name, or in plain words, is still of the whole order
+    await cancels('A1049', true, [
+        'I placed order A1049 today. Please cancel it.',
+        'Hi, I ordered by mistake and no longer need it. Please cancel it, thanks! A1049',
+        'The linen cushion covers on A1049: please cancel them all.',
+        'Please cancel order A1049, my mistake.',
+        'I changed my mind about order A1049. Please cancel it.',
+        'Order A1049 has not shipped yet. Can you cancel it?',
+        'Cancel order A1049. I no longer need them.',
+        'Please cancel it, thanks for everything. A1049',
+        'Please cancel order A1049, thanks.',
+        'Please cancel order A1049, my mistake, thank you.',
+        'Please cancel order A1049. Thanks in advance.',
+        'Cancel order A1049, please. Please confirm.',
+        'Cancel order A1049. Best regards',
+        'Please cancel order A1049 as soon as possible.',
+        'Good morning, please cancel order A1049.',
+        'Please cancel both. A1049',
+        'Please cancel order A1049 before it ships.',
+        'I placed order A1049 today. Please cancel it before it is dispatched.',
+        'Order A1049 has not been delivered yet. Can you cancel it?',
+        'I accidentally ordered twice. Please cancel order A1049 before it goes out.',
+        'I found it cheaper elsewhere. Please cancel order A1049.',
+        'I placed order A1049 today. Please cancel it. Please confirm the cancellation of the order.',
+        'Please cancel both of them. A1049',
+        'Please cancel order A1049, both of them.',
+        'Please cancel order A1049. Thank you very much.',
+        'Please cancel order A1049. Have a nice day.',
+        'I placed order A1049 today. Please cancel it. Thank you very much.',
+        'Hi there, sorry for the trouble. Please cancel order A1049. Kindest regards',
+        'Order A1049 hasn’t shipped yet. Can you cancel it?',
+        "I can't be home. Please cancel order A1049.",
+        'I no longer want these. Please cancel it. A1049',
+        'Please cancel order A1049 right away.',
+        'Please cancel order A1049 if possible.',
+        'Please cancel order A1049. Thank you for your help.',
+        'Order A1049: please cancel it as soon as possible.',
+        'Hi, I changed my mind. Please cancel order A1049.',
+    ]);
+    await cancels(
+        'A1049',
+        true,
+        [
+            'Cancelen el pedido A1049, por favor. Muchas gracias.',
+            'Cancelen el pedido A1049. Un cordial saludo.',
+            'Cancelen el pedido A1049. Gracias de antemano.',
+            'Cancelen el pedido A1049 lo antes posible.',
+            'Cancelen los dos, pedido A1049.',
+            'Cancelen el pedido A1049 antes de que lo envíen.',
+            'Hola, me equivoque. Cancelen el pedido A1049 cuanto antes.',
+        ],
+        'es',
+    );
+});
+
 test('the sample tickets and the test set ask to cancel the whole order where the policy is to allow it', async () => {
     const bookcase = samples.find((ticket) => ticket.id === 'cancel-order');
     await cancels('A1047', true, [bookcase.text]);
