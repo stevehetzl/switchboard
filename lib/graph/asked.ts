@@ -136,7 +136,11 @@ const PLAIN_WORDS = [
     // The request, and the order
     'cancel\\w*|call(ing)?|off|order(ed)?|orderid|number|placed|made|bought|got|refund|money|back|full',
     'address|colou?r|size|mistake|accident|wrong|picked|changed?|mind|plans?|decided|longer|need(ed)?|want(ed)?',
-    'send|sent|shipped|about|everything|whole|entire|thing',
+    'send|sent|about|everything|whole|entire|thing',
+    // Before it leaves, and why
+    'ship(s|ped|ping|ment)?|dispatch(ed|es)?|deliver(s|y|ed)?|arrives?|arrived|goes|go|out|late|delay(ed)?',
+    'found|cheaper|elsewhere|somewhere|else|twice|duplicate|accidentally|mistakenly|reali[sz]ed|moving|moved|afford',
+    'instead|must|should|possibly|may|might|able|unable|unfortunately|really|too|since|until|while|later',
     // Politeness
     'hi|hello|hey|dear|please|thanks?|you|your|many|much|kind(ly)?|best|regards|cheers|sorry|ok|advance|confirm\\w*|help|request(ing)?|ask(ing)?|wish|hope',
     'good|very|nice|great|lovely|wonderful|warm(est)?|kindest|sincerely|yours|faithfully|team|everyone|sir|madam',
@@ -155,7 +159,7 @@ const PLAIN_WORDS = [
     'direccion|color|equivoque|equivocad[oa]|equivocacion|error|cambie|cambiado|opinion|idea',
     'hola|buen[oa]s?|dias?|tardes?|noches?|saludos?|cordial(es)?|atentamente|gracias|much(as|isimas)|antemano',
     'favor|disculpen|siento|muy|mal',
-    'hoy|ayer|anoche|manana|tarde|ahora|ya|antes|hace|todavia|aun|enviado|posible|pronto|cuanto',
+    'hoy|ayer|anoche|manana|tarde|ahora|ya|antes|hace|todavia|aun|envi(o|a|ar|en|ado|aron)|salga|llegue|llegado|entreg(a|ar|ado|uen)|posible|pronto|cuanto',
     'quiero|queria|quisiera|necesito|puedo|puede[n]?|he|hemos|ha|es|esta|este|yo|nos|mi|mis',
     'ambos|ambas|dos|el|la|las|lo|los|un|una|y|o|pero|porque|que|como|si|de|del|en|con|por|para|al|se',
 ].join('|');
