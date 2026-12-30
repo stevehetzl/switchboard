@@ -45,30 +45,43 @@ export default function TicketForm({
 
     return (
         <form onSubmit={send} noValidate>
-            <label htmlFor="ticket">Your ticket</label>
-            <textarea
-                id="ticket"
-                rows={6}
-                value={text}
-                aria-describedby="ticket-notice ticket-count"
-                aria-invalid={length > LIMITS.characters}
-                onChange={(event) => {
-                    setText(event.target.value);
-                    setError('');
-                    setFilled('');
-                }}
-            />
-            <p id="ticket-count" className={length > LIMITS.characters ? 'count warning' : 'count'}>
-                {length} of {LIMITS.characters} characters
-            </p>
+            <div className="composer">
+                <label htmlFor="ticket" className="sr-only">
+                    Your ticket
+                </label>
+                <textarea
+                    id="ticket"
+                    rows={4}
+                    placeholder="Ask about an order, a refund, a cancellation or a product…"
+                    value={text}
+                    aria-describedby="ticket-notice ticket-count"
+                    aria-invalid={length > LIMITS.characters}
+                    onChange={(event) => {
+                        setText(event.target.value);
+                        setError('');
+                        setFilled('');
+                    }}
+                />
+                <div className="submit-row">
+                    <p className="notice">
+                        <span id="ticket-notice">
+                            No email is sent and no money moves. Your ticket is stored and sent to an AI model, so leave
+                            out personal details.
+                        </span>{' '}
+                        <span id="ticket-count" className={length > LIMITS.characters ? 'warning' : undefined}>
+                            {length} of {LIMITS.characters} characters.
+                        </span>
+                    </p>
+                    {/* Not disabled while sending, which would take the focus away */}
+                    <button type="submit" className="send" disabled={!ready} aria-disabled={sending}>
+                        {sending ? 'Sending…' : 'Send'}
+                    </button>
+                </div>
+            </div>
             <p role="alert" className="warning">
                 {error}
             </p>
-            {/* Not disabled while sending, which would take the focus away */}
-            <button type="submit" className="send" disabled={!ready} aria-disabled={sending}>
-                {sending ? 'Sending…' : 'Send'}
-            </button>
-            <fieldset>
+            <fieldset className="samples">
                 <legend>Or fill the box with a sample ticket</legend>
                 {samples.map((sample) => (
                     <button

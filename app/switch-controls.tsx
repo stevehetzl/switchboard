@@ -47,8 +47,8 @@ export default function SwitchControls({ mode, models }: { mode: Mode; models: R
 
     // Buttons are not disabled while a change is sent, which would take the focus away
     return (
-        <>
-            <fieldset>
+        <div className="controls">
+            <fieldset className="positions">
                 <legend>Run new tickets on</legend>
                 {MODES.map((one) => (
                     <button
@@ -113,6 +113,6 @@ export default function SwitchControls({ mode, models }: { mode: Mode; models: R
                     </p>
                 </form>
             ))}
-        </>
+        </div>
     );
 }

@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { logError, needsSetup, openDemo } from '@/lib/demo.ts';
+import type { Side } from '@/lib/model.ts';
 import { readPanel } from '@/lib/panel.ts';
 import type { Panel } from '@/lib/panel.ts';
 import { cost, SIDE_LABELS, when } from '@/lib/progress.ts';
@@ -10,10 +11,10 @@ import { isOwner } from '@/lib/tickets.ts';
 import SwitchControls from './switch-controls';
 
 const MINI_STATES: Record<Panel['mini']['state'], string> = {
-    offline: 'offline',
-    not_ready: 'online, but not ready',
-    busy: 'online and busy',
-    free: 'online and ready',
+    offline: 'Offline',
+    not_ready: 'Online, but not ready',
+    busy: 'Online and busy',
+    free: 'Online and ready',
 };
 
 async function read(session: string | undefined) {
@@ -36,51 +37,58 @@ export default async function SwitchPanel() {
             {problem && <p className="warning">{problem}</p>}
             {panel && (
                 <>
-                    <p>
-                        Set to <strong>{MODE_LABELS[panel.mode]}</strong>. A ticket sent now goes to:{' '}
-                        <strong>{SIDE_LABELS[panel.next]}</strong>.
-                    </p>
+                    <ul className="sides">
+                        {SIDES.map((side) => (
+                            <SideCard key={side} side={side} panel={panel} />
+                        ))}
+                    </ul>
                     {panel.mode === 'mini' && (panel.mini.state === 'offline' || panel.mini.state === 'not_ready') && (
                         <p className="warning">New tickets wait in line until the Mac mini can take them.</p>
                     )}
-                    <p>
-                        The Mac mini is {MINI_STATES[panel.mini.state]}.{' '}
-                        {panel.mini.lastCheckIn
-                            ? `It last checked in at ${when(panel.mini.lastCheckIn)}.`
-                            : 'It has never checked in.'}
+                    <p className="notice">
+                        Set to <strong>{MODE_LABELS[panel.mode]}</strong>. Today starts at midnight UTC.
                     </p>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th scope="col">Side</th>
-                                <th scope="col">Model</th>
-                                <th scope="col">In line</th>
-                                <th scope="col">Tickets today</th>
-                                <th scope="col">Spend today</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {SIDES.map((side) => {
-                                const { inLine, tickets, costUsd, unpriced } = panel.sides[side];
-                                return (
-                                    <tr key={side}>
-                                        <th scope="row">{SIDE_LABELS[side]}</th>
-                                        <td>{panel.models[side].model}</td>
-                                        <td>{inLine}</td>
-                                        <td>{tickets}</td>
-                                        <td>
-                                            {unpriced > 0 && 'at least '}
-                                            {cost(costUsd)}
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                    <p className="meta">Today starts at midnight UTC.</p>
                     {owner && <SwitchControls mode={panel.mode} models={panel.models} />}
                 </>
             )}
         </section>
+    );
+}
+
+function SideCard({ side, panel }: { side: Side; panel: Panel }) {
+    const { inLine, tickets, costUsd, unpriced } = panel.sides[side];
+    const next = panel.next === side;
+    return (
+        <li className={next ? 'side on' : 'side'}>
+            <h3>
+                {SIDE_LABELS[side]} {next && <span>Next ticket goes here</span>}
+            </h3>
+            <p>{panel.models[side].model}</p>
+            {side === 'mini' && (
+                <p>
+                    {MINI_STATES[panel.mini.state]}.{' '}
+                    {panel.mini.lastCheckIn
+                        ? `Last checked in at ${when(panel.mini.lastCheckIn)}.`
+                        : 'It has never checked in.'}
+                </p>
+            )}
+            <dl>
+                <div>
+                    <dt>In line</dt>
+                    <dd>{inLine}</dd>
+                </div>
+                <div>
+                    <dt>Tickets today</dt>
+                    <dd>{tickets}</dd>
+                </div>
+                <div>
+                    <dt>Spend today</dt>
+                    <dd>
+                        {unpriced > 0 && 'at least '}
+                        {cost(costUsd)}
+                    </dd>
+                </div>
+            </dl>
+        </li>
     );
 }

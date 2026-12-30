@@ -40,11 +40,11 @@ export default function Decision({ id, view, onSettled }: { id: string; view: Ti
     }
 
     return (
-        <section aria-labelledby="approval">
+        <section className="result" aria-labelledby="approval">
             <h2 id="approval">Waiting for approval</h2>
             {view.proposal && (
                 <>
-                    <p className="notice">{progress.proposalLine(view.proposal)}</p>
+                    <p className="panel proposal">{progress.proposalLine(view.proposal)}</p>
                     <p>
                         <span className="muted">The policy: </span>
                         {view.proposal.reason}
@@ -54,28 +54,32 @@ export default function Decision({ id, view, onSettled }: { id: string; view: Ti
             {edit === null ? (
                 <>
                     <h3>Draft reply</h3>
-                    <p className="plain" lang={progress.replyLang(view)}>
+                    <p className="panel said" lang={progress.replyLang(view)}>
                         {view.reply}
                     </p>
-                    <p className="muted">
-                        This draft is from before the approval. If you approve it as it is, the reply that is sent
-                        says what was done instead.
+                    <p className="notice">
+                        This draft is from before the approval. If you approve it as it is, the reply that is sent says
+                        what was done instead.
                     </p>
                 </>
             ) : (
                 <>
-                    <label htmlFor="reply">Your reply</label>
-                    <textarea
-                        id="reply"
-                        lang={progress.replyLang(view)}
-                        rows={8}
-                        maxLength={LIMITS.replyCharacters}
-                        value={edit}
-                        onChange={(event) => setEdit(event.target.value)}
-                        aria-describedby="reply-hint"
-                        autoFocus
-                    />
-                    <p id="reply-hint" className="muted">
+                    <h3>
+                        <label htmlFor="reply">Your reply</label>
+                    </h3>
+                    <div className="composer reply">
+                        <textarea
+                            id="reply"
+                            lang={progress.replyLang(view)}
+                            rows={8}
+                            maxLength={LIMITS.replyCharacters}
+                            value={edit}
+                            onChange={(event) => setEdit(event.target.value)}
+                            aria-describedby="reply-hint"
+                            autoFocus
+                        />
+                    </div>
+                    <p id="reply-hint" className="notice">
                         Your words are sent as you write them, with a line under them that says what was done. Take out
                         anything about waiting for approval.
                     </p>

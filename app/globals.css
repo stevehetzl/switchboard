@@ -1,13 +1,21 @@
+/* A dark theme for everyone, in near-black greys, with the knob of the logo as the one colour */
 :root {
     color-scheme: dark;
-    --bg: #0b0c0e;
-    --panel: #14161a;
-    --line: #2c3038;
-    --text: #e6e8eb;
-    --muted: #9aa1ac;
-    --accent: #6ea8fe;
-    --done: #4fc08d;
+    --page: #0c0c0e;
+    --surface: #131316;
+    --tint: #1a1a1e;
+    --ink: #d4d4da;
+    --strong: #ececf0;
+    --muted: #a2a2ab;
+    --line: #232328;
+    --field-line: #6c6c76;
+    --action: #e4e4e8;
+    --action-hover: #fff;
+    --on-action: #0c0c0e;
+    --accent: #2dc9b2;
+    --accent-tint: #0f2624;
     --warning: #f0b35b;
+    --focus: #ececf0;
 }
 
 * {
@@ -15,108 +23,292 @@
 }
 
 body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
     margin: 0;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--page);
+    color: var(--ink);
     font-family: system-ui, sans-serif;
-    font-size: 0.95rem;
-    line-height: 1.5;
-}
-
-main {
-    max-width: 40rem;
-    margin: 0 auto;
-    padding: 2rem 1rem 4rem;
+    font-size: 0.9375rem;
+    line-height: 1.55;
     overflow-wrap: anywhere;
 }
 
-h1 {
-    font-size: 1.4rem;
-    margin: 0 0 0.25rem;
+.wrap {
+    width: 100%;
+    max-width: 66rem;
+    margin: 0 auto;
+    padding: 0 clamp(1rem, 3vw, 2rem);
 }
 
-h2 {
-    font-size: 1.05rem;
-    margin: 2rem 0 0.5rem;
+/* The header */
+.masthead {
+    border-bottom: 1px solid var(--line);
+}
+
+.masthead .wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    min-height: 3.25rem;
+    padding-block: 0.375rem;
+}
+
+.brand {
+    margin: 0;
+    color: var(--strong);
+    font-weight: 600;
+}
+
+.brand a,
+.menu,
+.menu form,
+.code {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+}
+
+.brand a {
+    text-decoration: none;
+}
+
+.menu {
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.menu a {
+    padding-block: 0.375rem;
+    text-decoration: none;
+}
+
+.menu a:hover {
+    color: var(--strong);
+}
+
+.menu form {
+    margin: 0;
+}
+
+.code {
+    gap: 0.4375rem;
+}
+
+/* On a phone only the icon shows, and the word is kept for a screen reader */
+@media (max-width: 40rem) {
+    .code span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/* Words */
+h1,
+h2,
+h3 {
+    margin: 0;
+    color: var(--strong);
+    font-weight: 600;
+    line-height: 1.3;
+    text-wrap: balance;
+}
+
+h1 {
+    font-size: 1.375rem;
+    letter-spacing: -0.015em;
+}
+
+h2,
+h3 {
+    font-size: 0.9375rem;
 }
 
 a {
-    color: var(--accent);
+    color: inherit;
+    text-decoration-color: var(--field-line);
+    text-underline-offset: 0.2em;
+}
+
+a:hover {
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
+}
+
+strong {
+    color: var(--strong);
+    font-weight: 600;
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.intro {
+    margin-block: clamp(1.75rem, 5vw, 3rem) 1.25rem;
+}
+
+.intro p {
+    max-width: 42rem;
+    margin: 0.375rem 0 0;
+    color: var(--muted);
 }
 
 .muted,
 .meta,
-.count,
 .state,
 dt {
     color: var(--muted);
 }
 
 .meta,
-.count,
 .state {
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
 }
 
 .warning {
     color: var(--warning);
 }
 
-p:empty {
+p.warning:empty {
     margin: 0;
 }
 
-.notice,
-.plain {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
-    padding: 0.6rem 0.8rem;
+/* The ticket with the switch beside it, and the path with the reply beside it */
+.columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 2rem;
 }
 
-.plain {
+@media (min-width: 56rem) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr) 19rem;
+        gap: 2.5rem;
+    }
+
+    .columns.ticket {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
+
+/* Boxes */
+.panel,
+.message {
+    margin: 0;
+    padding: 1rem 1.125rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+}
+
+.message {
+    margin-block: 0 1rem;
+}
+
+.said {
+    color: var(--strong);
     white-space: pre-wrap;
 }
 
-label {
-    display: block;
-    font-weight: 600;
-    margin: 1.5rem 0 0.35rem;
+/* One box, with the button inside. The box shows the focus, as the text area fills it */
+.composer {
+    border: 1px solid var(--field-line);
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.composer:has(textarea:focus-visible) {
+    border-color: var(--focus);
+    outline: 1px solid var(--focus);
+}
+
+.composer:has(textarea[aria-invalid='true']) {
+    border-color: var(--warning);
 }
 
 textarea {
+    display: block;
     width: 100%;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid #656d7a;
-    border-radius: 6px;
-    padding: 0.6rem 0.8rem;
-    /* At least 16px, so that a phone doesn't zoom in on the box */
+    padding: 0.875rem 1rem 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--strong);
     font: inherit;
+    /* Any smaller, and a phone zooms in on the box */
     font-size: 1rem;
-    resize: vertical;
+    resize: none;
+    field-sizing: content;
+    min-height: 7.5rem;
+    max-height: 22rem;
 }
 
-.count {
-    margin: 0.25rem 0;
+textarea:focus-visible {
+    outline: 0;
 }
 
+::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
+.submit-row {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.5rem 0.625rem 0.625rem 1rem;
+}
+
+.notice {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+form .warning {
+    margin: 0.625rem 0 0;
+}
+
+/* Buttons */
 button {
-    min-height: 2.5rem;
-    padding: 0.4rem 0.9rem;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid #656d7a;
+    padding: 0.3125rem 0.75rem;
+    border: 1px solid var(--line);
     border-radius: 6px;
+    background: none;
+    color: var(--ink);
     font: inherit;
+    font-size: 0.875rem;
     cursor: pointer;
 }
 
+button:hover {
+    border-color: var(--field-line);
+    color: var(--strong);
+}
+
 button.send {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--bg);
+    flex: none;
+    padding: 0.375rem 1rem;
+    border-color: var(--action);
+    background: var(--action);
+    color: var(--on-action);
     font-weight: 600;
+}
+
+button.send:not(:disabled, [aria-disabled='true']):hover {
+    background: var(--action-hover);
 }
 
 button:disabled,
@@ -125,9 +317,36 @@ button[aria-disabled='true'] {
     cursor: default;
 }
 
-:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+/* A finger needs more room than a mouse */
+@media (pointer: coarse) {
+    button {
+        min-height: 2.5rem;
+    }
+}
+
+fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    border: 0;
+}
+
+legend {
+    margin-bottom: 0.5rem;
+    padding: 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+.samples button {
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+.samples button:hover {
+    color: var(--strong);
 }
 
 /* Approve, edit and decline */
@@ -135,204 +354,124 @@ button[aria-disabled='true'] {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    margin-top: 0.75rem;
+    margin-top: 1rem;
 }
 
-h3 {
-    font-size: 0.95rem;
-    margin: 1rem 0 0.35rem;
-}
-
-fieldset {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin: 1.5rem 0 0;
-    padding: 0;
-    border: 0;
-}
-
-legend {
-    color: var(--muted);
-    padding: 0;
-    margin-bottom: 0.5rem;
-}
-
-/* The graph's path: a dot for each step, joined by a line. The handoff is a branch off to the side. */
-.path {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
-.path li {
-    position: relative;
-    padding: 0 0 1rem 1.75rem;
-}
-
-.path li::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0.3rem;
-    width: 0.8rem;
-    height: 0.8rem;
-    border: 2px solid var(--line);
-    border-radius: 50%;
-    background: var(--bg);
-}
-
-.path li:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    left: calc(0.4rem - 1px);
-    top: 1.25rem;
-    bottom: -0.15rem;
-    width: 2px;
-    background: var(--line);
-}
-
-.path li.done::before {
-    border-color: var(--done);
-    background: var(--done);
-}
-
-.path li.done::after {
-    background: var(--done);
-}
-
-.path li.active::before {
-    border-color: var(--accent);
-    animation: pulse 1s ease-in-out infinite alternate;
-}
-
-.path li.waiting h3,
-.path li.skipped h3 {
-    color: var(--muted);
-    font-weight: 400;
-}
-
-.path li.branch {
-    margin-left: 1.5rem;
-    border-top: 1px dashed var(--line);
-    padding-top: 0.75rem;
-}
-
-.path li.branch::before {
-    top: 1.05rem;
-}
-
-.path h3 {
-    font-size: 0.95rem;
-    margin: 0;
-}
-
-.path p {
-    margin: 0.15rem 0 0;
-}
-
-.state {
-    font-weight: 400;
-    margin-left: 0.4rem;
-}
-
-@keyframes pulse {
-    to {
-        background: var(--accent);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .path li.active::before {
-        animation: none;
-        background: var(--accent);
-    }
-}
-
-dl {
+/* The switch: a box for each side, and a lit dot on the one that takes the next ticket */
+.sides {
     display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.25rem 1rem;
+    gap: 0.625rem;
+    margin: 0.75rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.side {
+    padding: 0.75rem 0.875rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+}
+
+.side.on {
+    border-color: var(--accent);
+    background: var(--accent-tint);
+}
+
+.side h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.side h3::before {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--field-line);
+}
+
+.side.on h3::before {
+    background: var(--accent);
+}
+
+.side h3 span {
+    margin-left: auto;
+    color: var(--accent);
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.side p {
+    margin: 0.125rem 0 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+.side dl {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    margin: 0.625rem 0 0;
+    font-size: 0.8125rem;
+}
+
+.side dl div {
+    display: flex;
+    flex-direction: column;
+}
+
+.side dt {
+    font-size: 0.75rem;
 }
 
 dd {
     margin: 0;
+    color: var(--strong);
+    font-variant-numeric: tabular-nums;
 }
 
-/* The owner's menu, above the page */
-nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.25rem 1rem;
-    max-width: 40rem;
-    margin: 0 auto;
-    padding: 0.75rem 1rem 0;
-    font-size: 0.8rem;
-    overflow-wrap: anywhere;
+/* The owner's controls: three positions of one switch */
+.positions {
+    gap: 0;
 }
 
-nav + main {
-    padding-top: 1rem;
+.positions button {
+    flex: 1;
+    border-radius: 0;
 }
 
-.tickets {
-    list-style: none;
-    padding: 0;
+.positions button + button {
+    margin-left: -1px;
 }
 
-.tickets li {
-    border-bottom: 1px solid var(--line);
-    padding: 0.6rem 0;
+.positions button:first-of-type {
+    border-radius: 6px 0 0 6px;
 }
 
-.tickets p {
-    margin: 0.15rem 0 0;
+.positions button:last-of-type {
+    border-radius: 0 6px 6px 0;
 }
 
-.pages {
-    display: flex;
-    gap: 1rem;
-}
-
-/* The switch */
-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-}
-
-th,
-td {
-    border-bottom: 1px solid var(--line);
-    padding: 0.35rem 0.5rem 0.35rem 0;
-    text-align: left;
-    vertical-align: top;
-    /* Not broken inside a word, as the rest of the page may be, or a narrow screen cuts up the headings */
-    overflow-wrap: normal;
-}
-
-/* A model's name has no space to break at */
-td:nth-child(2) {
-    overflow-wrap: anywhere;
-}
-
-thead th {
-    color: var(--muted);
-    font-weight: 400;
-}
-
-button[aria-pressed='true'] {
+.positions button[aria-pressed='true'] {
+    position: relative;
     border-color: var(--accent);
-    color: var(--accent);
+    background: var(--accent-tint);
+    color: var(--strong);
     font-weight: 600;
 }
 
 .models {
-    list-style: none;
-    margin: 0;
+    margin: 0.5rem 0 0;
     padding: 0;
+    list-style: none;
+    font-size: 0.875rem;
+}
+
+.controls form {
+    margin-top: 1.25rem;
 }
 
 .models li,
@@ -351,15 +490,212 @@ button[aria-pressed='true'] {
 input {
     flex: 1;
     min-width: 0;
-    min-height: 2.5rem;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid #656d7a;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--field-line);
     border-radius: 6px;
-    padding: 0.4rem 0.8rem;
-    /* At least 16px, so that a phone doesn't zoom in on the box */
+    background: var(--surface);
+    color: var(--strong);
     font: inherit;
+    /* Any smaller, and a phone zooms in on the box */
     font-size: 1rem;
+}
+
+/* The graph's path: a dot for each step, joined by a line. The handoff is a branch off to the side. */
+.path {
+    margin: 1rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.path li {
+    position: relative;
+    padding: 0 0 1.125rem 1.75rem;
+}
+
+.path li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.25rem;
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 2px solid var(--field-line);
+    border-radius: 50%;
+    background: var(--page);
+}
+
+.path li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: calc(0.375rem - 1px);
+    top: 1.125rem;
+    bottom: -0.125rem;
+    width: 2px;
+    background: var(--line);
+}
+
+.path li.done::before {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.path li.active::before {
+    border-color: var(--accent);
+    animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.path li.waiting h3,
+.path li.skipped h3 {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.path li.branch {
+    margin-left: 1.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed var(--line);
+}
+
+.path li.branch::before {
+    top: 1rem;
+}
+
+.path p {
+    margin: 0.125rem 0 0;
+}
+
+.state {
+    margin-left: 0.375rem;
+    font-weight: 400;
+}
+
+@keyframes pulse {
+    to {
+        background: var(--accent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .path li.active::before {
+        animation: none;
+        background: var(--accent);
+    }
+}
+
+/* The ticket's page */
+.back {
+    margin: clamp(1.25rem, 3vw, 2rem) 0 0;
+    font-size: 0.875rem;
+}
+
+.back + .intro {
+    margin-top: 0.75rem;
+}
+
+.result > * + * {
+    margin-block: 0.75rem 0;
+}
+
+.result .composer + p {
+    margin-top: 0.5rem;
+}
+
+.totals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.875rem;
+}
+
+.totals dt {
+    font-size: 0.75rem;
+}
+
+/* The owner's list */
+.tickets {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tickets li {
+    padding: 0.875rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.tickets a {
+    color: var(--strong);
+    text-decoration: none;
+}
+
+.tickets a:hover {
+    text-decoration: underline;
+}
+
+.tickets p {
+    margin: 0.125rem 0 0;
+}
+
+.pages {
+    display: flex;
+    gap: 1rem;
+}
+
+/* How it works */
+.about {
+    margin-top: clamp(2.5rem, 6vw, 4rem);
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+}
+
+.steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 1.25rem 2rem;
+    margin: 0.875rem 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+}
+
+.steps li {
+    counter-increment: step;
+}
+
+.steps h3 {
+    font-size: 0.875rem;
+}
+
+.steps h3::before {
+    content: counter(step) ' ';
+    margin-right: 0.25rem;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.steps p {
+    margin: 0.25rem 0 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+/* At the bottom of the window when the page is short */
+footer {
+    margin-top: auto;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+main.wrap {
+    padding-bottom: 3rem;
+}
+
+footer p {
+    margin: 0;
+    padding-block: 1.125rem;
 }
 
 .sr-only {
@@ -370,4 +706,16 @@ input {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+}
+
+.path-title {
+    margin-top: 1.75rem;
+}
+
+.path-title + p {
+    margin: 0.125rem 0 0;
+}
+
+.reply textarea {
+    padding-bottom: 0.875rem;
 }
