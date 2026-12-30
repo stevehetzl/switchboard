@@ -547,6 +547,16 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'We cannot refund it or exchange it and are happy to offer a discount.',
                 'We cannot refund it, or we can offer a voucher.',
                 "We can't refund or exchange it so we'll offer you store credit.",
+                // Nor past other words that come between the "or" and what is offered
+                'We cannot refund or exchange it: here is a voucher.',
+                'We cannot refund or exchange it - here is a voucher.',
+                'We cannot refund or exchange it—here is a voucher.',
+                'We cannot refund or exchange it so here is a voucher.',
+                'It is no trouble to send it back or swap it for store credit.',
+                // Nor does a later "or" reach back past a colon, a dash or a "so"
+                'We cannot refund or exchange it: choose a repair or a voucher.',
+                'We cannot refund or exchange it – choose a repair or a voucher.',
+                'We cannot refund or exchange it so choose a repair or a voucher.',
             ],
             [
                 'We cannot offer a discount.',
@@ -554,6 +564,7 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'We cannot process a refund or offer any compensation.',
                 "We can't process a refund or offer you any compensation.",
                 'We are not able to process a refund or offer you a discount.',
+                'We cannot process a refund or offer any other compensation.',
             ],
         ],
         'says-delivered': [['It was delivered.'], ['It has not been delivered.', 'Once it is delivered, tell us.']],
