@@ -59,7 +59,10 @@ Chosen while building, and not yet confirmed by the owner:
   reply. A reply that the approver rewrote is sent as written, with what was done under it.
 - **A refund is for what the ticket asks**, which code reads from the items and counts it names, in
   English and Spanish. An order of several items needs them named, or a request for the order as a
-  whole. What code can't tell goes to a person. A refund of a part is the order's one refund.
+  whole. What code can't tell goes to a person. A refund of a part is the order's one refund. For a
+  part, what follows "with" or "con" goes to a person as a further thing, unless it names damage or a
+  means of payment, starts with "no", or has only words on code's list of plain words. A card or cash
+  counts as a means of payment only right after a word for paying.
 - **A cancellation is of the whole order only.** Code reads that the ticket asks for that, as it reads a
   refund's items. A request to cancel a part, or one that code can't tell, goes to a person; so does one
   for several items that isn't in English or Spanish. For several items, a ticket that only says
