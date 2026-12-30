@@ -1,7 +1,8 @@
-// How much of an order a ticket asks to have refunded: which of its lines, and how many of each. Code
-// reads it from the ticket, in English and Spanish, and no model has a part in it. It is read the
-// careful way: a ticket that may mean a part that code can't work out is left to a person, and so is
-// one for several items that names none of them and doesn't ask for the whole order.
+// How much of an order a ticket asks to have refunded or cancelled: which of its lines, and how many of
+// each. Code reads it from the ticket, in English and Spanish, and no model has a part in it. It is read
+// the careful way: a ticket that may mean a part that code can't work out is left to a person, and so is
+// one for several items that names none of them and doesn't ask for the whole order. A part can be
+// refunded, and an order is cancelled only as a whole.
 import type { Order, OrderLine } from '../shop.ts';
 import { readAmounts, readDates } from './check.ts';
 import { plain, writtenOrderIds } from './rules.ts';
@@ -96,6 +97,55 @@ const WHOLE = [
     '\\btodo el (pedido|dinero)\\b',
 ].join('|');
 
+// Ways to ask to cancel the order as a whole
+const CANCEL_VERB = '(cancel(l?ing)?|call(ing)? off)';
+// What may stand between the verb and "order", or an order number
+const THE_ORDER =
+    '( (my|the|this|that|our))?( (whole|entire|full|recent|last|latest|new))?( order( (number|no\\.?))?( \\(?orderid\\b\\)?)?| orderid)\\b';
+// The same in Spanish, where the verb may carry "me" or "nos"
+const ANULA = '(cancel|anul)(ar|a|e|en|o)(me|nos)?';
+const EL_PEDIDO = '( (mi|el|este|todo el|todo mi))?( ultimo)?( pedido( (numero|no\\.?))?( orderid)?| orderid)\\b';
+const CANCEL_WHOLE = [
+    // "cancel order A1049", "cancel my whole order", "cancellation of the order", "order A1049 cancelled"
+    `\\b${CANCEL_VERB}${THE_ORDER}`,
+    `\\bcancell?ation (of|for|on)${THE_ORDER}`,
+    '\\border( orderid)?( to be)? cancell?ed\\b',
+    // "cancel it", and "please cancel" where the sentence ends there
+    `\\b${CANCEL_VERB} it\\b( all\\b)?`,
+    '\\bcancel(?=( please)?([.!?]|$))',
+    `\\b${ANULA}${EL_PEDIDO}`,
+    `\\b((quiero|solicito|pido) )?((la|una) )?(cancelacion|anulacion) (de|del)${EL_PEDIDO}`,
+    '\\b(cancel|anul)(ar|a|e|en)(me|nos)?l[oa]\\b( todo\\b)?',
+    '\\b(cancel|anul)(ar|a|e|en)(?=( por favor)?([.!?]|$))',
+    '\\b(whole|entire) (order|thing)\\b',
+    '\\beverything\\b',
+    '\\ball of (it|them)\\b',
+    '\\b(it|them) all\\b',
+    '\\btodo el pedido\\b',
+].join('|');
+
+// What differs between asking for money back and asking to cancel
+interface Wording {
+    // Ways to ask for the order as a whole
+    whole: string;
+    // A request in English or Spanish. The items of another language can't be read: "un des deux mugs".
+    request: RegExp;
+    // Only a refund can be of a part, so only there does it matter which items the request itself names,
+    // and whether a number is a smaller sum of money
+    parts: boolean;
+}
+
+const REFUND: Wording = {
+    whole: WHOLE,
+    request: /\b(refund\w*|return(s|ed|ing)?|money|(send|sending|sent)( (it|them))? back|reimburse\w*|reembols\w*|devol\w*|devuel\w*|dinero)\b/,
+    parts: true,
+};
+const CANCEL: Wording = {
+    whole: CANCEL_WHOLE,
+    request: /\b(cancel\w*|call(ing)? ((it|this|that|my order) )?off|anul\w*)\b/,
+    parts: false,
+};
+
 // How long ago, how long for and how often. "a few days" is no share of anything.
 const HOW_MANY = `\\d+|${NUMBER}|half an?|(a )?few|(a )?couple( of)?|a|an|several|some|un par de|un[oa]s cuant[oa]s|un|una|un[oa]s|algun[oa]s|vari[oa]s|poc[oa]s`;
 const HOW_LONG = `\\b(\\d+ (to|or) )?(${HOW_MANY})( (working|business|more|full|whole))?[ -](days?|weeks?|months?|years?|hours?|minutes?|times?|dias?|semanas?|mes(es)?|anos?|horas?|minutos?|vez|veces)\\b( (and a half|or (two|so)|y medi[oa]))?`;
@@ -134,9 +184,6 @@ const LEAVES_OUT = new RegExp(
         '(?<!\\b(al|por lo) )\\bmenos (el|la|los|las|un|una)\\b',
     ].join('|'),
 );
-// A request in English or Spanish. The items of another language can't be read: "un des deux mugs".
-const REQUEST =
-    /\b(refund\w*|return(s|ed|ing)?|money|(send|sending|sent)( (it|them))? back|reimburse\w*|reembols\w*|devol\w*|devuel\w*|dinero)\b/;
 // After a list of items, a verb that may make the last of them the start of another clause, as in
 // "refund the shelf and the mugs are lovely". A list that opens its sentence is that verb's subject.
 const PREDICATE =
@@ -158,9 +205,45 @@ const nounsOf = (line: OrderLine) => NOUNS[lastWord(line.name)] ?? [lastWord(lin
 const either = (words: string[]) => [...new Set(words)].sort((a, b) => b.length - a.length).join('|');
 const unitsOf = (lines: OrderLine[]) => lines.reduce((sum, line) => sum + line.quantity, 0);
 const numberOf = (word: string) => NUMBER_WORDS[word] ?? Number(word);
-const unclear = (why: string): Asked => ({ unclear: why });
+const unclear = (why: string) => ({ unclear: why });
 const describing = (order: Order) =>
     `${either(order.lines.flatMap((line) => plain(line.name).toLowerCase().split(' ')))}|${DESCRIBING}`;
+
+// Said after "for" or "of", these say what is wanted back or when, and name no part of the order. They
+// count so only where the clause ends or a reason follows: not "for a refund on the pot".
+const NO_THING = [
+    '((a|the) )?(full )?refund|(my|the) money( back)?|today|yesterday|this (morning|afternoon|evening)',
+    '((un|el) )?reembolso( completo| total)?|(recibir|obtener) (un|el|mi) reembolso( completo| total)?',
+    '(mi|el) dinero|que me (devuelvan|reembolsen)( (el|mi) dinero)?|hoy|ayer|esta (manana|tarde)',
+].join('|');
+const CLAUSE_ENDS =
+    '(( ?,)? (please|por favor|thanks|thank you|gracias|because|as|since|porque|ya que)\\b|, (i|it|we|orderid)\\b| ?[.!?;]|$)';
+const ONLY_WHY_OR_WHEN = `(?! (${NO_THING})( (${NO_THING}))*${CLAUSE_ENDS})`;
+
+// An order number set in brackets, or after a colon or "#", reads as one that is not
+const bare = (text: string) =>
+    text
+        .replace(/ ?[[(] ?orderid ?[\])]/g, ' orderid')
+        .replace(/\b(order|pedido|number|numero|no\.?)( ?[:#])+ ?(?=orderid\b)/g, '$1 ');
+
+// Whether a phrase that would ask for the whole order is itself about something else: "cancel the order
+// for the pot", "the pot on my order cancelled", "my pot order cancelled". The order's items are each
+// written as "|" in `rest`.
+function narrowsCancel(rest: string, order: Order): boolean {
+    const item = (determiners: string) => `( (${determiners}))?( (${describing(order)})){0,3} \\|`;
+    const adjective = '(whole|entire|full|recent|last|latest|new)';
+    const cancelled = 'order( orderid)?( to be)? cancell?ed\\b';
+    return new RegExp(
+        [
+            `\\b(${CANCEL_VERB}|cancell?ation (of|for|on))${THE_ORDER} (for|of)\\b` +
+                `(?! (me|us|both|orderid)\\b|${item('the|my|this|that|these|those|our')})${ONLY_WHY_OR_WHEN}`,
+            `(\\b${ANULA}|\\b(cancelacion|anulacion) (de|del))${EL_PEDIDO} (de|del|para)\\b` +
+                `(?! orderid\\b|${item('el|la|los|las|mi|mis|este|esta|estos|estas')})${ONLY_WHY_OR_WHEN}`,
+            `(?<!(\\||\\ball|\\bwhole|\\beverything) )\\b(on|in|from|of)( (my|the|this|that|our))?( ${adjective})? ${cancelled}`,
+            `\\b(my|the|this|that|our) (?!(${adjective.slice(1, -1)}|orderid)\\b)\\w+ ${cancelled}`,
+        ].join('|'),
+    ).test(rest);
+}
 
 // The words for the order's items where the ticket has them, each with what is said of how many
 function readMentions(text: string, order: Order): Mention[] | string {
@@ -283,8 +366,10 @@ function countLines(text: string, mentions: Mention[], order: Order): Map<OrderL
     return asked;
 }
 
-// The language is the sort's. It can only send a ticket to a person, and has no part in an amount.
-export function askedRefund(ticket: string, order: Order, language = 'en'): Asked {
+// The lines a ticket names, with how many of each, and the sums of money it writes
+type Read = { counts: Map<OrderLine, number>; sums: string[] } | { unclear: string };
+
+function read(ticket: string, order: Order, language: string, wording: Wording): Read {
     const tidy = (written: string) => written.toLowerCase().replace(/\s+/g, ' ');
     // Before the dates are taken out, as "1/2" reads as one
     if (SHARE.test(tidy(plain(ticket)).replace(TIMES, ';'))) return unclear('It asks for a share of what was paid.');
@@ -298,6 +383,7 @@ export function askedRefund(ticket: string, order: Order, language = 'en'): Aske
     for (const [, shown] of sums) text = text.replaceAll(shown, ';');
     if (MONEY_WORDS.test(text)) return unclear('It names a sum of money that can’t be read.');
     text = text.replace(NOT_A_COUNT, ';');
+    if (!wording.parts) text = bare(text);
 
     const units = unitsOf(order.lines);
     const mentions = readMentions(text, order);
@@ -319,19 +405,22 @@ export function askedRefund(ticket: string, order: Order, language = 'en'): Aske
     }
 
     let asked = new Map(order.lines.map((line) => [line, line.quantity]));
-    if (units === 1 && BARE_SUM.test(text)) return unclear('It names a number that may be a smaller sum of money.');
+    if (wording.parts && units === 1 && BARE_SUM.test(text)) return unclear('It names a number that may be a smaller sum of money.');
     // With one item there is nothing to pick from, unless the ticket counts more of them
     if (units > 1) {
         const leftOut = new RegExp(`\\bnot (the|my) (${either([...own, ...others])})\\b`);
         if (LEAVES_OUT.test(text) || leftOut.test(text)) return unclear('It leaves something out.');
-        if (!['en', 'es'].includes(language) || !REQUEST.test(text)) {
+        if (!['en', 'es'].includes(language) || !wording.request.test(text)) {
             return unclear('Its items can be read only in a request in English or Spanish.');
         }
 
-        const asWhole = new RegExp(WHOLE, 'g');
+        const asWhole = new RegExp(wording.whole, 'g');
         let rest = text;
         // Not ";", which stands for how long ago: "more than one mug" is not "more than a week"
         for (const { start, end } of mentions) rest = rest.slice(0, start) + '|'.repeat(end - start) + rest.slice(end);
+        if (!wording.parts && narrowsCancel(rest, order)) {
+            return unclear('It asks to cancel something that code can’t read.');
+        }
         rest = rest.replace(asWhole, ';');
         const both = units === 2 && rest.search(BOTH) >= 0;
         if (both) rest = rest.replace(BOTH, ';');
@@ -340,13 +429,19 @@ export function askedRefund(ticket: string, order: Order, language = 'en'): Aske
             return unclear('It picks out items in a way that can’t be read.');
         }
 
+        // "cancel the pot": what is named is neither the order nor a word for one of its items
+        const elsewhere = `\\b(${CANCEL_VERB}|${ANULA}) (the|my|this|that|these|those|el|la|los|las|mi|mis)\\b`;
+        if (!wording.parts && new RegExp(`${elsewhere}(?!( (${describing(order)})){0,3} \\|)`).test(rest)) {
+            return unclear('It asks to cancel something that code can’t read.');
+        }
+
         const asksAll = text.search(asWhole) >= 0 || both;
         if (mentions.length) {
             const counted = countLines(text, mentions, order);
             if (typeof counted === 'string') return unclear(counted);
             const isPart = order.lines.some((line) => counted.get(line) !== line.quantity);
             if (asksAll && isPart) return unclear('It asks for the whole order and for a part of it.');
-            const named = isPart ? linesAskedFor(text, mentions, order) : null;
+            const named = isPart && wording.parts ? linesAskedFor(text, mentions, order) : null;
             if (named && [...counted.keys()].some((line) => !named.has(line))) {
                 return unclear('It speaks of an item without asking for a refund of it.');
             }
@@ -356,13 +451,41 @@ export function askedRefund(ticket: string, order: Order, language = 'en'): Aske
         }
     }
 
-    const picked = order.lines.filter((line) => asked.has(line));
-    const sum = picked.reduce((total, line) => total + asked.get(line)! * line.unitPriceCents, 0);
+    return { counts: asked, sums: sums.map(([key]) => key) };
+}
+
+// The lines that were counted, as they are said, such as "1 x Stoneware mug"
+const said = (order: Order, counts: Map<OrderLine, number>) =>
+    order.lines
+        .filter((line) => counts.has(line))
+        .map((line) => `${counts.get(line)} x ${line.name}`)
+        .join(' and ');
+
+// Not the price of one item: "refund order A1042: $14" may ask for less than the items come to
+const fits = (sums: string[], ...amounts: number[]) => sums.every((key) => amounts.some((cents) => key === `$${cents}`));
+const WRONG_SUM = 'It names a sum of money that doesn’t fit the items.';
+
+// The language is the sort's. It can only send a ticket to a person, and has no part in an amount.
+export function askedRefund(ticket: string, order: Order, language = 'en'): Asked {
+    const found = read(ticket, order, language, REFUND);
+    if ('unclear' in found) return found;
+    const { counts, sums } = found;
+    const sum = order.lines.reduce((total, line) => total + (counts.get(line) ?? 0) * line.unitPriceCents, 0);
     const amountCents = Math.min(sum, order.paidCents);
-    // Not the price of one item: "refund order A1042: $14" may ask for less than the items come to
-    if (sums.some(([key]) => key !== `$${amountCents}` && key !== `$${order.paidCents}`)) {
-        return unclear('It names a sum of money that doesn’t fit the items.');
+    if (!fits(sums, amountCents, order.paidCents)) return unclear(WRONG_SUM);
+    return { amountCents, part: amountCents < order.paidCents ? said(order, counts) : null };
+}
+
+// Whether a cancellation is meant for the whole order: null when it is, and if not, why code can't take
+// it so. A request for a part of the order is one of those reasons.
+export function notWholeCancel(ticket: string, order: Order, language = 'en'): string | null {
+    // With one item too, where there is nothing that could be counted
+    if (/\bpart of (order\b|#?a[- ]?\d{4}\b)/i.test(ticket)) return 'It is about a part of the order.';
+    const found = read(ticket, order, language, CANCEL);
+    if ('unclear' in found) return found.unclear;
+    const { counts, sums } = found;
+    if (order.lines.some((line) => counts.get(line) !== line.quantity)) {
+        return `It asks to cancel only ${said(order, counts)}.`;
     }
-    const part = picked.map((line) => `${asked.get(line)} x ${line.name}`).join(' and ');
-    return { amountCents, part: amountCents < order.paidCents ? part : null };
+    return fits(sums, order.paidCents) ? null : WRONG_SUM;
 }

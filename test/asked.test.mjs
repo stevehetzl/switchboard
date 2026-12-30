@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import samples from '../data/sample-tickets.json' with { type: 'json' };
 import set from '../evals/tickets.json' with { type: 'json' };
-import { askedRefund, NOUNS } from '../lib/graph/asked.ts';
+import { askedRefund, NOUNS, notWholeCancel } from '../lib/graph/asked.ts';
 import { createFileShop, SHOP_DATA } from '../lib/shop.ts';
 
 // A1042: 2 mugs at $14. A1022: a bookcase at $189 and a mug. A1026: a shelf at $55 and 6 mugs.
@@ -276,6 +276,149 @@ test('another language does not get the whole of several items', async () => {
     const order = await shop.findOrder('A1042');
     const asked = askedRefund('Quero o reembolso de uma das duas mugs do pedido A1042.', order, 'pt');
     assert.ok(asked.unclear, JSON.stringify(asked));
+});
+
+// A1049: 2 cushion covers at $22. A1048: a bowl at $36 and a teapot at $42. A1047: a bookcase at $159.
+async function cancels(orderId, whole, tickets, language = 'en') {
+    const order = await shop.findOrder(orderId);
+    for (const ticket of tickets) {
+        const why = notWholeCancel(ticket, order, language);
+        assert.equal(why === null, whole, `${ticket} -> ${why}`);
+    }
+}
+
+test('the whole order is to be cancelled when it is asked for as such, or by all of its items', async () => {
+    await cancels('A1049', true, [
+        'Cancel order A1049 please, I picked the wrong colour.',
+        'Please cancel A1049.',
+        'Please cancel my order (A1049).',
+        'Can I cancel order #A1049?',
+        'I want to cancel my whole order, A1049.',
+        'I placed order A1049 today. Please cancel it.',
+        'Order A1049. Please cancel.',
+        'A1049: cancel everything.',
+        'I’d like to request a cancellation of order A1049.',
+        'I want order A1049 cancelled.',
+        'Please call off my order A1049.',
+        'Please cancel the cushion covers on order A1049.',
+        'Please cancel both cushion covers from A1049.',
+        'Please cancel the two covers, A1049.',
+        'Please cancel the linen cushion covers, A1049.',
+        'Please cancel the order for me, A1049.',
+        'Please cancel my order of the two cushion covers, A1049.',
+        'I want all of my order cancelled, A1049.',
+        'I want the A1049 order cancelled.',
+        'I would like for my order to be cancelled, A1049.',
+    ]);
+    // Money back, or a time, after "for" or "of" names no part, and nor do brackets or a colon
+    await cancels('A1048', true, [
+        'Please cancel order A1048 for a full refund.',
+        'Cancel order A1048 for a refund, please.',
+        'Please cancel my order (A1048) for a refund.',
+        'Cancel order A1048 for my money back.',
+        'Please cancel order A1048 for a full refund today.',
+        'Cancel order A1048 for a refund because it has not shipped.',
+        'I want to cancel my order of today, A1048.',
+        'Please cancel order number: A1048.',
+    ]);
+    await cancels(
+        'A1048',
+        true,
+        [
+            'Cancelen el pedido A1048 para un reembolso.',
+            'Quiero cancelar mi pedido de hoy, A1048.',
+            'Cancelen el pedido (A1048) para que me devuelvan el dinero.',
+        ],
+        'es',
+    );
+    await cancels(
+        'A1049',
+        true,
+        [
+            'Quiero cancelar el pedido A1049.',
+            'Puse mal la dirección. Quiero cancelarlo, es el pedido A1049.',
+            'Solicito una cancelación del pedido A1049.',
+            'Por favor, cancelen mi pedido número A1049.',
+            'Cancelen las dos fundas del pedido A1049.',
+        ],
+        'es',
+    );
+    await cancels('A1048', true, ['Please cancel order A1048.', 'Cancel the teapot and the bowl from A1048.']);
+    // With one item there is nothing to pick from, in any language
+    await cancels('A1047', true, ['Please cancel my bookcase, A1047.']);
+    await cancels('A1047', true, ['Bitte stornieren Sie die Bestellung A1047.'], 'de');
+});
+
+test('a part of an order, or what code can’t tell, is not a cancellation of the whole', async () => {
+    await cancels('A1049', false, [
+        'Please cancel one of the two cushion covers from A1049',
+        'Cancel a cushion cover, order A1049.',
+        'Please cancel the cushion cover, A1049.',
+        'Cancel 1 of the covers on A1049.',
+        'Cancel the second cover, A1049.',
+        'Cancel the other one, A1049.',
+        'Cancel order A1049, but just one cover.',
+        'Cancel order A1049 except one.',
+        'Cancel my order A1049 but I want to keep one cover.',
+        'Cancel half of order A1049.',
+        'Please cancel part of order A1049.',
+        'Partially cancel order A1049.',
+        'Cancel $22 of order A1049.',
+        'Cancel the teapot, A1049.',
+        'A1049: cancel something.',
+    ]);
+    await cancels('A1048', false, [
+        'Please cancel the teapot from order A1048.',
+        'Cancel order A1048, just the teapot.',
+        'Cancel order A1048, I don’t need the bowl.',
+        'Cancel the teapot, I will still take the bowl. A1048',
+        'Please cancel the lid from order A1048.',
+        'Cancel order A1048, only the lid.',
+        // A word for no item of the order, beside a request for all of it
+        'Please cancel order A1048. I want to cancel the pot.',
+        // Or inside the phrase that would ask for all of it
+        'Please cancel the order for the pot, A1048.',
+        'Please cancel order A1048 for the lid.',
+        'I’d like a cancellation of the order for the pot, A1048.',
+        'I want the pot on order A1048 cancelled.',
+        'I want the lid from my recent order cancelled, A1048.',
+        'I want my pot order cancelled, A1048.',
+        'Please cancel my order (A1048) for the pot.',
+        'Please cancel my order [A1048] for the pot.',
+        'Please cancel order number: A1048 for the pot.',
+        'Please cancel order # A1048 for the pot.',
+        'Please cancel order A1048 for a refund on the pot.',
+        'Please cancel order A1048 for today’s pot.',
+    ]);
+    await cancels(
+        'A1048',
+        false,
+        [
+            'Cancelen el pedido de la olla, A1048.',
+            'Solicito la cancelación del pedido de la olla, A1048.',
+            'Cancelen el pedido (A1048) de la olla.',
+            'Cancelen el pedido A1048 para un reembolso de la olla.',
+        ],
+        'es',
+    );
+    await cancels(
+        'A1049',
+        false,
+        ['Quiero cancelar una funda, pedido A1049.', 'Cancelen el pedido A1049 menos una funda.'],
+        'es',
+    );
+    await cancels('A1047', false, ['Please cancel the teapot on A1047.', 'Please cancel part of order A1047.']);
+    // Another language's items can't be read
+    await cancels('A1048', false, ['Bitte stornieren Sie meine Bestellung A1048.'], 'de');
+});
+
+test('the sample tickets and the test set ask to cancel the whole order where the policy is to allow it', async () => {
+    const bookcase = samples.find((ticket) => ticket.id === 'cancel-order');
+    await cancels('A1047', true, [bookcase.text]);
+    for (const { text, expected } of set.tickets) {
+        if (expected.policy !== 'allowed' || [expected.category].flat()[0] !== 'cancel') continue;
+        await cancels(expected.orderId, true, [text], expected.language);
+    }
 });
 
 test('every product of the shop has the words that a ticket may name it by', () => {
