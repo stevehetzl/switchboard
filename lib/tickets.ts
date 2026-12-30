@@ -4,7 +4,7 @@ import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import type { AuthConfig } from './auth.ts';
 import { checkReply } from './graph/check.ts';
 import type { Approval } from './graph/index.ts';
-import { languageOf } from './graph/rules.ts';
+import { readTicket } from './graph/rules.ts';
 import { DECISION_MESSAGES, LIMIT_MESSAGES, LIMITS } from './limits.ts';
 import type { ModelClient, Side } from './model.ts';
 import type { TicketView } from './progress.ts';
@@ -63,7 +63,7 @@ export async function sendTicket(
 }
 
 // The run's, once it has paused or ended. Until then, what code reads, as the graph starts with.
-const languageFor = (reviewed: string | null | undefined, text: string) => reviewed ?? languageOf(text);
+const languageFor = (reviewed: string | null | undefined, text: string) => reviewed ?? readTicket(text).language;
 
 // Only the fields that are named here reach the browser
 function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): TicketView {

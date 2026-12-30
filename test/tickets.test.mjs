@@ -194,6 +194,12 @@ test("the view has the ticket's language, before the run and from the run once i
     assert.equal(await language(), 'en');
 });
 
+test('a short Spanish danger ticket is read as Spanish before the run', async () => {
+    const { tickets, send } = setup();
+    const sent = await send({ text: 'Me quemé.' });
+    assert.equal((await findTicket(tickets, sent.cookie, sent.id)).view.language, 'es');
+});
+
 const AUTH = { sessionSecret: 's'.repeat(32), ownerId: 1001 };
 const session = () => createSession('made-up-owner', AUTH);
 
