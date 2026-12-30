@@ -52,6 +52,7 @@ export const OUTCOME_LABELS: Record<Outcome, string> = {
     replied: 'Replied',
     needs_approval: 'Waits for approval',
     person: 'Passed to a person',
+    failed: 'Failed, passed to a person',
 };
 
 const MAIN: StepName[] = ['rules', 'sort', 'lookup', 'policy', 'draft', 'check'];
@@ -86,7 +87,8 @@ export function pathOf({
     const main: StepName[] = proposal || steps.some((step) => step.name === 'change') ? [...MAIN, 'change'] : MAIN;
     const ran: PathNode[] = steps.map((step) => ({ name: step.name, state: 'done', step }));
     const path = ran.filter((node) => node.name !== 'handoff');
-    const handoff = ran.find((node) => node.name === 'handoff');
+    // A run that was given up after its handoff has two, and the later one says how it ended
+    const handoff = ran.findLast((node) => node.name === 'handoff');
     const next = nextStep(steps, main);
     const active = status === 'running' ? next : undefined;
 

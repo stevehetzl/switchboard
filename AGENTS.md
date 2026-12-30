@@ -41,9 +41,20 @@ Chosen while building, and not yet confirmed by the owner:
 - **The switch's panel is public**, with each side's tickets and spend for the day. Only the controls are
   the owner's.
 - **A day on the panel** starts at midnight UTC.
+- **A run is given up** after 5 claims that didn't finish it: it ends as failed, with a reply that says
+  a person will read the ticket. A pause for approval starts the count again, and a claim given back on
+  purpose doesn't count. Given up before a decision, its tokens and cost show as not reported.
 - **Tokens and cost that aren't known** show as not reported, for the call and for its run, never as
   a smaller total. A request with no count back is taken to have used none only when it was refused with
-  a 4xx (not a 408) or never connected. On the mini the cost is $0 all the same.
+  a 4xx (not a 408) or never connected. On the mini the cost is $0 all the same. A run carried on after
+  a try that stopped records the step that was still to be saved as not reported, if that step calls a
+  model.
+- **After an approval** the draft, which says that the change waits for it, is not sent: code writes the
+  reply, in English or Spanish. A reply that the approver rewrote is sent as written, with what was
+  done under it.
+- **A refund is for what the ticket asks**, which code reads from the items and counts it names, in
+  English and Spanish. An order of several items needs them named, or a request for the order as a
+  whole. What code can't tell goes to a person. A refund of a part is the order's one refund.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.

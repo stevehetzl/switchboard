@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { leasedCheckpointer } from '../lib/checkpointer.ts';
-import { createStore, LeaseLost } from '../lib/store.ts';
+import { HOLDING_REPLY } from '../lib/graph/index.ts';
+import { createStore, LeaseLost, MAX_CLAIMS } from '../lib/store.ts';
 import { fakeStoreDatabase } from './fake-store-database.mjs';
 
 const call = (tokensIn, costUsd = 0.001) => ({ side: 'cloud', model: 'm', tokensIn, tokensOut: 5, costUsd });
@@ -135,6 +136,54 @@ test('half of a surrogate pair, which Postgres refuses in JSON, is replaced', as
     assert.equal(run.steps[0].result, 'x�');
     assert.equal(run.proposal.orderId, '�y');
     assert.equal(run.reply, 'A whole one 😀');
+});
+
+// Claims a run and lets the lease end, as a try that failed does
+async function fail(db, store, more) {
+    const claimed = await claim(store, 'a', more);
+    db.pass(61);
+    return claimed;
+}
+
+test('a claim that is given back does not count, and puts the run back in the queue', async () => {
+    const { store, runs } = await setup();
+    for (let i = 0; i < MAX_CLAIMS * 2; i++) {
+        const { lease } = await claim(store, 'a');
+        assert.equal(await store.release(lease), true);
+    }
+    const run = await store.findRun(runs[0].id);
+    assert.deepEqual([run.status, run.leaseHolder, run.leaseUntil], ['queued', null, null]);
+    assert.equal((await claim(store, 'b')).run.id, runs[0].id);
+});
+
+test('a claim cannot be given back once its lease is lost', async () => {
+    const { db, store, runs } = await setup();
+    const { lease } = await fail(db, store);
+    assert.equal(await store.release(lease), false);
+    assert.equal((await store.findRun(runs[0].id)).status, 'running');
+});
+
+test('a run that is given up does not hold back the next of its side', async () => {
+    const { db, store, ticket, runs } = await setup(['mini', 'mini']);
+    const mini = { side: 'mini' };
+    for (let i = 0; i < MAX_CLAIMS; i++) assert.equal((await fail(db, store, mini)).run.id, runs[0].id);
+    assert.equal((await claim(store, 'a', mini)).run.id, runs[1].id);
+    const given = await store.findRun(runs[0].id);
+    assert.deepEqual([given.status, given.outcome], ['done', 'failed']);
+    // The mini costs nothing, also when what it used is not known
+    assert.deepEqual([given.tokensIn, given.tokensOut, given.costUsd], [null, null, 0]);
+    // The ticket has another run still open
+    assert.equal(db.tickets.get(ticket.id).status, 'open');
+});
+
+test("a run that is given up answers in the ticket's language", async () => {
+    const db = fakeStoreDatabase();
+    const store = createStore(db);
+    const ticket = await store.createTicket({ text: 'Hola, ¿dónde está mi pedido? Gracias.', visitorId: 'v' });
+    const run = await store.createRun(ticket.id, { side: 'cloud', model: 'm' });
+    for (let i = 0; i < MAX_CLAIMS; i++) await fail(db, store);
+    assert.equal(await claim(store, 'a'), undefined);
+    assert.equal((await store.findRun(run.id)).reply, HOLDING_REPLY.es);
 });
 
 test('an id that is not one is not found, without asking the database', async () => {

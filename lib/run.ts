@@ -26,14 +26,17 @@ export interface RunDependencies {
 
 const isPaused = (saved: StateSnapshot) => saved.tasks.some((task) => task.interrupts.length > 0);
 
-export async function carryOut({ run, text, lease }: Claimed, dependencies: RunDependencies): Promise<TicketState> {
+export async function carryOut(claimed: Claimed, dependencies: RunDependencies): Promise<TicketState> {
+    const { run, text, lease, stopped } = claimed;
     const { store, shop, leaseSeconds = LEASE_SECONDS, ...graphDependencies } = dependencies;
     // A renewal that fails is tried again at the next one. A lease that is lost stops the run at its
     // next write.
     const renewal = setInterval(() => store.renew(lease, leaseSeconds).catch(() => {}), (leaseSeconds * 1000) / 3);
     try {
+        const uncounted = new Set<string>();
         const graph = createSupportGraph({
             ...graphDependencies,
+            uncounted,
             shop: ticketShop(shop, () => store.ticketChanges(run.ticketId)),
             changes: {
                 made: (action) => store.hasChange(run.id, action),
@@ -42,6 +45,9 @@ export async function carryOut({ run, text, lease }: Claimed, dependencies: RunD
         });
         const config = { configurable: { thread_id: run.id } };
         const saved = await graph.getState(config);
+        // Each step is saved before the next one starts, so a try that stopped can only have asked a model
+        // and saved nothing of it in a step that is still to be run
+        if (stopped) for (const step of saved.next) uncounted.add(step);
         // With an outcome other than the wait for approval, the graph reached its end and only the run
         // is left to finish. An empty `next` doesn't say that: it is also empty when a step's writes
         // were saved and no more.

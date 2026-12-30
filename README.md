@@ -64,9 +64,11 @@ or the owner; a ticket is decided once (`POST /api/tickets/<id>/decision`).
 
 - Approving applies the policy again, to the dates the ticket was answered with. If it no longer
   allows the change, nothing is done and the reply says so.
-- The reply that is sent is the approved one, edited or not, with a line under it, written by code,
-  that says what was done. An edited reply has to pass the same check in code as a draft. A decline
-  gets a reply written by code.
+- The draft was written before the decision and says that the change waits for approval, so approving it
+  as it is sends a reply written by code that says what was done. A reply that the approver rewrote is
+  sent in their words, with such a line under it. It has to pass the same check in code as a draft, or
+  the reply by code is sent instead. A decline gets a reply written by code too. No model is asked after
+  the decision.
 - The shop's data is shared and stays as it is. A change is a row of `order_changes`, which only the
   lookups of its own ticket see.
 - The total time on the page leaves out the wait for the decision.
@@ -111,6 +113,15 @@ npm run ticket -- "Where is order A1036?" --side mini
 A draft that the check rejects, or that the model check failed on, is printed under the check's step,
 and the facts it was written from are printed after the last step.
 
+How much a refund is for is read from the ticket by code (`lib/graph/asked.ts`), never by a model:
+which items of the order, and how many of each, by their names in English or Spanish ("one of the two
+mugs", "the shelf and one mug"), or the whole order. A ticket for an order of several items has to
+name the items or ask for the order as a whole, in English or Spanish, and a part has to be named in
+the request itself ("refund the mug"). When code can't tell which part is meant ("the mug" of two,
+half of the money, the shipping fee, a plate of a set, a sum that is neither what was paid nor what
+the items come to), the ticket goes to a person. A refund of a part is still the order's one refund.
+A cancellation is always of the whole order.
+
 ## Scoring a model
 
 `evals/tickets.json` holds 40 made-up tickets, 20 plain and 20 hard, each with what should come of it.
@@ -146,8 +157,12 @@ npm run db:setup
 
 `lib/store.ts` holds the tickets and runs, and `lib/run.ts` carries out a run. A worker claims a run
 with a lease and renews it while it works. When a lease ends, the run can be claimed again and carries
-on from its last saved step, and the earlier worker can no longer write to it. To prove that on a real
-database, with a fake model (run by hand, not in CI):
+on from its last saved step, and the earlier worker can no longer write to it. The earlier try may
+have asked a model for the step that runs again, so that step's tokens and cost, and the run's, show as
+not reported (on the mini the cost stays $0). A run that was claimed
+5 times without finishing is ended as failed at the next claim, and passed to a person. A pause for
+approval starts the count again, and a claim that a stopping worker gives back (`release`) doesn't
+count. To prove the resume on a real database, with a fake model (run by hand, not in CI):
 
 ```sh
 node --env-file-if-exists=.env.local scripts/prove-resume.mjs
