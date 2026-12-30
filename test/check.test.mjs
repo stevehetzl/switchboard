@@ -23,6 +23,19 @@ test('the check is still told to fail what it must catch', () => {
     assert.equal(user, `Facts:\n- ${facts[0]}\n- ${facts[1]}\n\nReply: "It was delivered on 2030-03-12."`);
 });
 
+test('the check is told that a later message is a promise too', () => {
+    assert.match(system, /promise to write, call or tell the customer something later is one they don't promise/);
+});
+
+test('the draft is told not to ask for what the customer gave, or to repeat its rules', () => {
+    const [{ content }] = draftMessages('Where is order A1036?', facts, 'en');
+    assert.match(content, /The customer has already written to us\./);
+    assert.match(content, /Don't ask for what the ticket already gives, such as the order number/);
+    assert.match(content, /Don't tell them to write to us, even where a help page does, unless they ask how to do something or how to reach us\./);
+    assert.match(content, /never mention the facts or these rules, or say what you may not offer/);
+    assert.match(content, /no times, gifts, discounts, calls or later messages\./);
+});
+
 test('the check is told what a correct reply may do', () => {
     assert.match(system, /need not use every fact.*in another language than the facts/);
     assert.match(system, /"Today is" gives today's date and nothing else/);

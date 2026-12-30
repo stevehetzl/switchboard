@@ -4,6 +4,7 @@ import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import type { AuthConfig } from './auth.ts';
 import { checkReply } from './graph/check.ts';
 import type { Approval } from './graph/index.ts';
+import { languageOf } from './graph/rules.ts';
 import { DECISION_MESSAGES, LIMIT_MESSAGES, LIMITS } from './limits.ts';
 import type { ModelClient, Side } from './model.ts';
 import type { TicketView } from './progress.ts';
@@ -68,6 +69,8 @@ function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): Tic
     const waited = pausedAt && decidedAt ? decidedAt.getTime() - pausedAt.getTime() : 0;
     return {
         text: ticket.text,
+        // The graph's, once the run has paused or ended. Until then, what code reads, as the graph starts with.
+        language: run.review?.language ?? languageOf(ticket.text),
         side,
         status,
         miniAway,

@@ -16,7 +16,7 @@ import { checkReply } from './check.ts';
 import { lookUp, policyFact } from './facts.ts';
 import type { Category } from './facts.ts';
 import { CATEGORIES, CHECK_SCHEMA, SORT_SCHEMA, checkMessages, draftMessages, sortMessages } from './prompts.ts';
-import { declinedReply, doneLine, notAllowedReply, personReply } from './replies.ts';
+import { approvedReply, declinedReply, doneLine, notAllowedReply, personReply } from './replies.ts';
 import { claimsDamage, findDanger, languageOf, orderIdIn } from './rules.ts';
 
 export const DRAFTS = 2;
@@ -28,7 +28,8 @@ export const HOLDING_REPLY = {
 };
 
 export type StepName = 'rules' | 'sort' | 'lookup' | 'policy' | 'draft' | 'check' | 'change' | 'handoff';
-export type Outcome = 'replied' | 'needs_approval' | 'person';
+// 'failed' is not the graph's: the store gives it to a run that it gives up on
+export type Outcome = 'replied' | 'needs_approval' | 'person' | 'failed';
 
 export interface Call {
     side: Side;
@@ -78,6 +79,9 @@ export interface GraphDependencies {
     checkpointer?: BaseCheckpointSaver;
     // Where an approved change is written. Without it, none can be made.
     changes?: Changes;
+    // Steps that a try which stopped may have asked a model for, with nothing saved. What such a step used
+    // is not known, so when it runs again its call is recorded as not reported. A step is removed once it ran.
+    uncounted?: Set<string>;
 }
 
 function value<T>(initial: T) {
@@ -119,6 +123,15 @@ const callOf = ({ side, model, tokensIn, tokensOut, costUsd }: Call): Call => ({
     costUsd,
 });
 
+// The mini costs nothing, whether or not its tokens are known
+const notReported = ({ side, model }: Call): Call => ({
+    side,
+    model,
+    tokensIn: null,
+    tokensOut: null,
+    costUsd: side === 'mini' ? 0 : null,
+});
+
 // The model is not trusted to have kept to the schema: anything unexpected takes the careful value
 function toSorted(ticket: string, answer: unknown): Sorted {
     const said = (answer ?? {}) as Record<string, unknown>;
@@ -131,12 +144,16 @@ function toSorted(ticket: string, answer: unknown): Sorted {
     };
 }
 
-export function createSupportGraph({ model, shop, clock, checkpointer, changes }: GraphDependencies) {
+export function createSupportGraph({ model, shop, clock, checkpointer, changes, uncounted }: GraphDependencies) {
     function timer(name: StepName) {
         const started = clock();
-        return (result: string, call: Call | null = null): Step[] => [
-            { name, result: oneLine(result), at: started.toISOString(), ms: clock().getTime() - started.getTime(), call },
-        ];
+        return (result: string, call: Call | null = null): Step[] => {
+            // Removed also when there is no call, so that the step's next run keeps its numbers
+            const lost = uncounted?.delete(name);
+            const ms = clock().getTime() - started.getTime();
+            const counted = lost && call ? notReported(call) : call;
+            return [{ name, result: oneLine(result), at: started.toISOString(), ms, call: counted }];
+        };
     }
 
     // A model that fails leaves the ticket to a person. Any other error stops the run.
@@ -338,18 +355,24 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes }
             }
         }
 
-        // An edited reply goes through the check in code, as the draft did
+        // The draft says that the change waits for approval, so only an approver's own words are sent on, after
+        // the check in code that the draft went through. The draft sent back unchanged is not their words.
+        const asTyped = (text: string) => text.replace(/\r\n?/g, '\n').trim();
         const edited = approval!.reply;
-        const problem = edited === undefined ? null : checkReply(edited, facts, language);
-        const approved = edited === undefined || problem ? reply : edited;
+        const own = edited !== undefined && asTyped(edited) !== asTyped(reply!) ? edited : null;
+        const problem = own === null ? null : checkReply(own, facts, language);
+        const sent =
+            own === null || problem
+                ? approvedReply(language, proposal!)
+                : `${own}\n\n${doneLine(language, proposal!)}`;
         const done =
             action === 'refund'
                 ? `Refunded ${dollars(amountCents)} for order ${orderId}.`
                 : `Cancelled order ${orderId}, with ${dollars(amountCents)} paid back.`;
-        const note = problem ? ' The edit failed the check, so the draft was sent.' : '';
+        const note = problem ? ' The edit failed the check, so it was not sent.' : '';
         return {
             outcome: 'replied' as const,
-            reply: `${approved}\n\n${doneLine(language, proposal!)}`,
+            reply: sent,
             steps: step(`Approved. ${done}${note}`),
         };
     }

@@ -104,7 +104,8 @@ async function prove() {
         assert.equal(start('third').status, 0, 'the third process did not finish the run');
         const done = await store.findRun(run.id);
         assert.equal(done.status, 'done');
-        assert.equal(done.reply, `${REPLY}\n\nUpdate: this was approved, and we have refunded $28 for order A1042.`);
+        // Code wrote this: the draft, which waits for approval, is not sent
+        assert.equal(done.reply, 'Thank you for waiting. The refund for order A1042 was approved, and we have refunded $28.');
         const names = done.steps.map((step) => step.name);
         assert.deepEqual(names, [...asked, 'change']);
         assert.deepEqual(done.steps.slice(0, asked.length), waiting.steps);

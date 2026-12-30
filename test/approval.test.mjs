@@ -18,7 +18,9 @@ import { fakeStoreDatabase } from './fake-store-database.mjs';
 const SECRET = 'a-test-secret';
 const AUTH = { sessionSecret: 's'.repeat(32), ownerId: 1001 };
 const DRAFT = 'A refund of $28 is possible for order A1042. It waits for approval.';
+// The line under an approver's own words, and what code sends when the draft is approved as it was
 const DONE = 'Update: this was approved, and we have refunded $28 for order A1042.';
+const APPROVED = 'Thank you for waiting. The refund for order A1042 was approved, and we have refunded $28.';
 const PATH = ['rules', 'sort', 'lookup', 'policy', 'draft', 'check'];
 const DAY = 86_400_000;
 
@@ -45,7 +47,7 @@ const scripts = {
 };
 
 // A ticket taken to the pause, over the fake database
-async function setup(kind = 'refund', { language = 'en' } = {}) {
+async function setup(kind = 'refund', { language = 'en', draft } = {}) {
     const script = scripts[kind];
     const db = fakeStoreDatabase();
     const store = createStore(db);
@@ -61,7 +63,7 @@ async function setup(kind = 'refund', { language = 'en' } = {}) {
             const step = schema === SORT_SCHEMA ? 'sort' : schema === CHECK_SCHEMA ? 'check' : 'draft';
             asked.push(step);
             const sort = { category: script.category ?? kind, orderId: script.orderId, language, needsPerson: false };
-            const answer = { sort, draft: script.draft, check: { problem: null, ok: true } }[step];
+            const answer = { sort, draft: draft ?? script.draft, check: { problem: null, ok: true } }[step];
             return { side: 'cloud', model: 'm', ms: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001, answer };
         },
     };
@@ -95,7 +97,7 @@ test('a ticket waits with the proposed action, the reason and the draft, and not
     assert.equal(db.tickets.get(sent.id).status, 'open');
 });
 
-test('an approval makes the change and then sends the draft, with no model asked again', async () => {
+test('an approval makes the change and then says so, with no model asked again', async () => {
     const { db, sent, worker, asked, decide, view, pass } = await setup();
     pass(2 * DAY);
     assert.deepEqual(await decide('approve'), { status: 202, runId: sent.runId, side: 'cloud' });
@@ -107,7 +109,7 @@ test('an approval makes the change and then sends the draft, with no model asked
     const done = await view();
     assert.equal(done.status, 'done');
     assert.equal(done.outcome, 'replied');
-    assert.equal(done.reply, `${DRAFT}\n\n${DONE}`);
+    assert.equal(done.reply, APPROVED);
     assert.deepEqual(done.steps.map((step) => step.name), [...PATH, 'change']);
     assert.equal(done.steps.at(-1).result, 'Approved. Refunded $28 for order A1042.');
     assert.deepEqual(asked, ['sort', 'draft', 'check']);
@@ -145,7 +147,7 @@ test("a change is seen by its own ticket's lookups, and leaves the shop as it wa
     await pickUp(worker, sent.runId);
 
     const run = await store.findRun(sent.runId);
-    assert.match(run.reply, /Order A1047 is cancelled, and \$159 is paid back\.$/);
+    assert.match(run.reply, /the order is cancelled, and \$159 is paid back\.$/);
     const untouched = await shop.findOrder('A1047');
     assert.deepEqual([untouched.status, untouched.refundedCents], ['not_shipped', 0]);
     const seen = changedOrder(untouched, await store.ticketChanges(run.ticketId));
@@ -200,8 +202,8 @@ test('the change step checks an edited reply too', async () => {
     assert.equal((await decide('approve')).status, 409);
     await pickUp(worker, sent.runId);
     const run = await store.findRun(sent.runId);
-    assert.equal(run.reply, `${DRAFT}\n\n${DONE}`);
-    assert.match(run.steps.at(-1).result, /edit failed the check/);
+    assert.equal(run.reply, APPROVED);
+    assert.match(run.steps.at(-1).result, /edit failed the check, so it was not sent/);
 });
 
 test('a decline changes nothing and gets a reply that says so', async () => {
@@ -226,7 +228,60 @@ test('a Spanish ticket is told in Spanish what was done', async () => {
     await decide('approve');
     await pickUp(worker, sent.runId);
     const { reply } = await store.findRun(sent.runId);
-    assert.match(reply, /Actualización: se ha aprobado y hemos reembolsado \$28 del pedido A1042\.$/);
+    assert.equal(reply, 'Gracias por esperar. Se ha aprobado el reembolso del pedido A1042 y hemos reembolsado $28.');
+});
+
+test("an edited Spanish reply keeps the approver's words, with what was done under them", async () => {
+    const { store, sent, worker, decide } = await setup('refund', { language: 'es' });
+    const edited = 'Sentimos que las tazas no le hayan gustado.';
+    await decide('approve', { reply: edited });
+    await pickUp(worker, sent.runId);
+    const { reply } = await store.findRun(sent.runId);
+    assert.equal(reply, `${edited}\n\nActualización: se ha aprobado y hemos reembolsado $28 del pedido A1042.`);
+});
+
+test('an approved refund or cancellation no longer says that it waits for approval', async () => {
+    const cases = [
+        ['refund', 'en', DRAFT, APPROVED],
+        [
+            'cancel',
+            'en',
+            scripts.cancel.draft,
+            'Thank you for waiting. The cancellation of order A1047 was approved: the order is cancelled, and $159 is paid back.',
+        ],
+        [
+            'refund',
+            'es',
+            'Es posible reembolsar $28 del pedido A1042. Está pendiente de aprobación.',
+            'Gracias por esperar. Se ha aprobado el reembolso del pedido A1042 y hemos reembolsado $28.',
+        ],
+        [
+            'cancel',
+            'es',
+            'El pedido A1047 se puede cancelar. Está pendiente de aprobación.',
+            'Gracias por esperar. Se ha aprobado la cancelación del pedido A1047: el pedido está cancelado y se devuelven $159.',
+        ],
+    ];
+    for (const [kind, language, draft, expected] of cases) {
+        const { store, sent, worker, asked, decide } = await setup(kind, { language, draft });
+        await decide('approve');
+        await pickUp(worker, sent.runId);
+        const { reply } = await store.findRun(sent.runId);
+        assert.equal(reply, expected, `${kind} in ${language}`);
+        assert.doesNotMatch(reply, /waits|approval|pendiente|aprobación\./i);
+        assert.deepEqual(asked, ['sort', 'draft', 'check']);
+    }
+});
+
+test('the draft sent back unchanged is not taken for the words of the approver', async () => {
+    const draft = 'A refund of $28 is possible for order A1042.\nIt waits for approval.';
+    const { store, sent, worker, decide } = await setup('refund', { draft });
+    // As a browser sends a text field that was opened and left as it was
+    assert.equal((await decide('approve', { reply: `${draft.replace('\n', '\r\n')}\n` })).status, 202);
+    await pickUp(worker, sent.runId);
+    const run = await store.findRun(sent.runId);
+    assert.equal(run.reply, APPROVED);
+    assert.equal(run.steps.at(-1).result, 'Approved. Refunded $28 for order A1042.');
 });
 
 test('a double click counts once, and a second decision is refused clearly', async () => {
@@ -328,7 +383,7 @@ test('a change step that runs twice changes the order once', async () => {
     const run = await store.findRun(sent.runId);
     assert.equal(run.status, 'done');
     // Not refused as already refunded: it was this run that refunded it
-    assert.equal(run.reply, `${DRAFT}\n\n${DONE}`);
+    assert.equal(run.reply, APPROVED);
     assert.equal(db.changes.length, 1);
 });
 
@@ -361,7 +416,7 @@ test('a decided run stopped at any save carries on to the same end', async () =>
         await pickUp(worker, sent.runId);
         const run = await store.findRun(sent.runId);
         assert.equal(run.status, 'done', `after ${allowed} saves`);
-        assert.equal(run.reply, `${DRAFT}\n\n${DONE}`, `after ${allowed} saves`);
+        assert.equal(run.reply, APPROVED, `after ${allowed} saves`);
         assert.deepEqual(run.steps.map((step) => step.name), [...PATH, 'change'], `after ${allowed} saves`);
         assert.equal(db.changes.length, 1, `after ${allowed} saves`);
     }
@@ -386,7 +441,7 @@ test('a paused run is resumed by a fresh graph that has only the saved state', a
     const config = { configurable: { thread_id: sent.runId } };
     const state = await graph.invoke(new Command({ resume: { decision: 'approve' } }), config);
     assert.equal(state.outcome, 'replied');
-    assert.equal(state.reply, `${DRAFT}\n\n${DONE}`);
+    assert.equal(state.reply, APPROVED);
     assert.deepEqual(made, [{ action: 'refund', orderId: 'A1042', amountCents: 2800 }]);
     // The store's run is as it was: only the saved state was used
     assert.equal((await store.findRun(sent.runId)).status, 'waiting');

@@ -54,19 +54,31 @@ export default function Decision({ id, view, onSettled }: { id: string; view: Ti
             {edit === null ? (
                 <>
                     <h3>Draft reply</h3>
-                    <p className="plain">{view.reply}</p>
+                    <p className="plain" lang={progress.replyLang(view)}>
+                        {view.reply}
+                    </p>
+                    <p className="muted">
+                        This draft is from before the approval. If you approve it as it is, the reply that is sent
+                        says what was done instead.
+                    </p>
                 </>
             ) : (
                 <>
                     <label htmlFor="reply">Your reply</label>
                     <textarea
                         id="reply"
+                        lang={progress.replyLang(view)}
                         rows={8}
                         maxLength={LIMITS.replyCharacters}
                         value={edit}
                         onChange={(event) => setEdit(event.target.value)}
+                        aria-describedby="reply-hint"
                         autoFocus
                     />
+                    <p id="reply-hint" className="muted">
+                        Your words are sent as you write them, with a line under them that says what was done. Take out
+                        anything about waiting for approval.
+                    </p>
                 </>
             )}
             <p role="alert" className="warning">

@@ -83,12 +83,17 @@ create table if not exists runs (
     lease_until timestamptz
 );
 
--- The pause for approval: the facts and language that an edited reply is checked against, what was
--- decided, and when the run started and stopped waiting
+-- The pause for approval: what was decided, and when the run started and stopped waiting. `review` is
+-- the facts and language that an edited reply is checked against, and is also written when a run ends:
+-- the ticket page marks its text with the language.
 alter table runs add column if not exists review jsonb;
 alter table runs add column if not exists approval jsonb;
 alter table runs add column if not exists paused_at timestamptz;
 alter table runs add column if not exists decided_at timestamptz;
+
+-- The claims since the run was made or last paused, without those given back. A run with too many is
+-- ended as failed (MAX_CLAIMS in lib/store.ts).
+alter table runs add column if not exists claims integer not null default 0;
 
 create index if not exists runs_ticket on runs (ticket_id);
 create index if not exists runs_waiting on runs (side, created_at) where status in ('queued', 'running');
