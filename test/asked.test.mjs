@@ -278,6 +278,54 @@ test('another language does not get the whole of several items', async () => {
     assert.ok(asked.unclear, JSON.stringify(asked));
 });
 
+test('a second item that code doesn’t know is not dropped', async () => {
+    await unclear('A1022', [
+        'Please refund the mug and the shelf from A1022',
+        'Please refund the mug and shelf from A1022.',
+        'Please refund the mug and the lid from A1022.',
+        'Please refund the mug from A1022 and the lid.',
+        'Please refund the mug (A1022), plus the glass lid.',
+        'Please refund the mug, the lid and the hooks, A1022.',
+        'Please refund the mug & also the lid, A1022.',
+        'Please refund the mug as well as the new lid, A1022.',
+        'Please refund the mug from A1022. The shelf too.',
+        'Please refund the mug. Also the lid. A1022',
+        'Please refund the mug. And also, the lid. A1022',
+        'Quiero el reembolso de la taza y el estante del pedido A1022.',
+        'Quiero el reembolso de la taza y también la tapa, pedido A1022.',
+        'Please refund the mug, order A1022, and the lid.',
+        'Please refund the mug from my recent order A1022 and the lid.',
+        'Please refund the mug that arrived chipped, and the lid. A1022',
+        'Please refund the mug I ordered and the lid. A1022',
+        'Please refund the mug from A1022. Plus the lid.',
+        'Please refund the mug that arrived chipped. Plus the lid. A1022',
+        'Please refund the mug and the shipping from A1022.',
+        'Please refund the mug, A1022, and the delivery.',
+        'Quiero el reembolso de la taza del pedido A1022. Además la tapa.',
+        'I’d like a refund for the mug and for the lid from A1022.',
+        'Please refund the price of the mug and of the lid, A1022.',
+        'Quiero el reembolso de la taza y de la tapa, pedido A1022.',
+        'Quiero el reembolso de la taza y del estante, pedido A1022.',
+        'Quiero el reembolso para la taza y también para la tapa, pedido A1022.',
+        'Please refund the mug (and the lid), A1022.',
+        'Please refund the mug (plus the lid), A1022.',
+        'Please refund the mug (also the lid), A1022.',
+        'Please refund the mug [& the lid], A1022.',
+        'Please refund the mug from A1022 (and the lid).',
+        'Please refund the mug from A1022. (Plus the lid.)',
+        'Quiero el reembolso de la taza (y la tapa), pedido A1022.',
+    ]);
+    await unclear('A1042', ['Please refund one mug and the lid from A1042.']);
+    await expect('A1022', [
+        ['Please refund the mug from A1022 and let me know.', 1400, '1 x Stoneware mug'],
+        ['Please refund the mug, A1022, and return my money to my card.', 1400, '1 x Stoneware mug'],
+        ['Please refund the mug from order A1022, thanks. It arrived chipped.', 1400, '1 x Stoneware mug'],
+        ['Quiero el reembolso de la taza del pedido A1022, y que me avisen.', 1400, '1 x Stoneware mug'],
+        ['Please refund the mug (order A1022) and, for that, thanks.', 1400, '1 x Stoneware mug'],
+        ['Quiero el reembolso de la taza, por favor, del pedido A1022.', 1400, '1 x Stoneware mug'],
+    ]);
+});
+
 // A1049: 2 cushion covers at $22. A1048: a bowl at $36 and a teapot at $42. A1047: a bookcase at $159.
 async function cancels(orderId, whole, tickets, language = 'en') {
     const order = await shop.findOrder(orderId);
