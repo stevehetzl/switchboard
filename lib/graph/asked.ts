@@ -139,6 +139,8 @@ const PLAIN_WORDS = [
     'send|sent|shipped|about|everything|whole|entire|thing',
     // Politeness
     'hi|hello|hey|dear|please|thanks?|you|your|many|much|kind(ly)?|best|regards|cheers|sorry|ok|advance|confirm\\w*|help|request(ing)?|ask(ing)?|wish|hope',
+    'good|very|nice|great|lovely|wonderful|warm(est)?|kindest|sincerely|yours|faithfully|team|everyone|sir|madam',
+    'appreciated?|grateful|apologi[sz]e|apologies|trouble|inconvenience|time|understanding|weekend|night',
     // When
     'today|yesterday|tonight|morning|afternoon|evening|day|week|month|hour|minute|moment',
     'now|just|ago|already|earlier|before|after|soon|yet|still|again|immediately|asap|when|possible|right|away',
