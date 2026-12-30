@@ -144,8 +144,9 @@ const PLAIN_WORDS = [
     'now|just|ago|already|earlier|before|after|soon|yet|still|again|immediately|asap|when|possible|right|away',
     // The rest of a plain sentence
     "i|i'(d|m|ve|ll)|me|my|we|us|our|it|it's|this|that|the|a|an|and|or|but|so|because|as|if|all|any",
-    "of|on|in|at|to|for|from|with|by|not|no|don't|didn't|do|does|did|is|are|was|wasn't|am|be|been",
-    "have|has|had|can|could|would|will|won't|like|get|let|know|how|there|then|them|anymore|also|actually",
+    "of|on|in|at|to|for|from|with|by|not|no|do|does|did|is|are|was|were|am|be|been|home",
+    "have|has|had|can|could|would|will|like|get|let|know|how|there|then|them|anymore|also|actually",
+    "(do|does|did|is|are|was|were|has|have|had|ca|could|would|wo)n't|cannot|these|those",
     // Spanish
     '(cancel|anul)\\w*|pedido|pedi(do)?|compre|comprado|hice|hecho|puse|acabo|hacer|numero|dinero',
     'reembols\\w*|devol\\w*|devuel\\w*|completo|total|todo',
