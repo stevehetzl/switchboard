@@ -38,9 +38,9 @@ Decided by the owner:
 Chosen while building, and not yet confirmed by the owner:
 
 - **The mini is online** when it checked in during the last 2 minutes.
-- **The switch's panel is public**, with each side's tickets and spend for the day. Only the controls are
-  the owner's.
-- **A day on the panel** starts at midnight UTC.
+- **The switch's panel is public**, with each side's tickets and spend for the day, and the side that takes
+  the next ticket. The controls are the owner's, and only they show whether it's set to Cloud, Auto or Mini.
+- **A day on the panel** starts at midnight UTC. The page doesn't say so.
 - **A run is given up** after 5 claims that didn't finish it: it ends as failed, with a reply that says
   a person will read the ticket. A pause for approval starts the count again, and a claim given back on
   purpose doesn't count. Given up before a decision, its tokens and cost show as not reported.
