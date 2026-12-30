@@ -357,15 +357,25 @@ const NEXT_SENTENCE = new RegExp(
 const WITH = `(?: ?,)? ?(?<![\\p{L}'-])(?:with|con)(?![\\p{L}'-])`;
 // A digit or "/" is part of a word: "2 lids", and "on/off", which is not the "on" that ends a clause
 const WORD = "[\\p{L}\\d'/-]";
+// A word doesn't start or end with "-" or "/", so a dash that stands alone ends the phrase
+const WHOLE_WORD = `'?[\\p{L}\\d](?:${WORD}*[\\p{L}\\d'])?`;
 const ENDS_CLAUSE =
     'and|plus|or|but|because|since|as|that|which|who|so|if|when|for|from|in|on|at|to|please|thanks|thank|y|e|o|pero|porque|que|para|por|en|de|del|gracias';
 // A "that" right after "with" ends nothing, as in "with that lid"
-const WITH_PHRASE = `${WITH}((?: that(?!${WORD}))?(?: (?!(?:${ENDS_CLAUSE})(?!${WORD}))${WORD}+)*)`;
+const WITH_PHRASE = `${WITH}((?: that(?!${WORD}))?(?: (?!(?:${ENDS_CLAUSE})(?!${WORD}))${WHOLE_WORD})*)`;
 const WITH_AFTER_ITEM = new RegExp(`${AFTER_ITEM}${WITH_PHRASE}`, 'gu');
 const WITH_LATER = new RegExp(WITH_PHRASE, 'gu');
-// What may be set around the words that follow "with", as in "with the (glass) lid", and the ";" that
-// stands for a sum or a time. They are taken out before those words are read.
-const AROUND = /(?: ?[()[\]"“”«»;])+ ?/g;
+// Words that come before the word for a thing
+const DETERMINERS = 'the|a|an|its|my|your|his|her|our|their|some|el|la|los|las|un|una|su|sus|mi|mis';
+// What may be set around the words that follow "with", and the ";" that stands for a sum or a time. Such a
+// mark is taken out before those words are read only where no word for a thing has come yet, as in "with
+// (the) lid" or "with a ; crack", or where it is before the "with". Anywhere else it ends the phrase: "with
+// the lid; it arrived broken".
+const MARKS = '(?: ?[()[\\]"“”«»;:–—]| -+(?= ))+ ?';
+const AROUND = new RegExp(
+    `(?<=(?<![\\p{L}'-])(?:with|con|that|${DETERMINERS}))${MARKS}|${MARKS}(?=(?:with|con)(?![\\p{L}'-]))`,
+    'gu',
+);
 // A word for damage or for what is wrong, as in "with the chipped handle", or a name that is only a way to
 // pay, makes what follows "with" no added thing. No word for a thing that could be added belongs here.
 const DESCRIPTION = new RegExp(
@@ -385,7 +395,7 @@ const DESCRIPTION = new RegExp(
 const PAID_WITH = /\b(paid|pay|paying|pago|pague|pagado|pagada|pagamos)( for)?( it|( (the|my|this|that))? \|+)? (with|con)$/;
 const MEANS = /^(card|cash|credit|debit|gift|tarjeta|efectivo)$/;
 // What follows "with" was cut off if it ends on one of these, with no item and no end of sentence next
-const DETERMINER = /(^| )(the|a|an|its|my|your|his|her|our|their|some|el|la|los|las|un|una|su|sus|mi|mis)$/;
+const DETERMINER = new RegExp(`(^| )(${DETERMINERS})$`);
 const WITH_AGAIN = /(?<![\p{L}'-])(?:with|con)(?![\p{L}'-])/u;
 // Words that are not plain ones, but go on with the sentence and name no thing
 const GOES_ON = /^(they|he|she|which|that's|there's|return(ing)?|give|issue|email|reply|contact|tell|estan|llego|llegaron)$/;
