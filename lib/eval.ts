@@ -3,10 +3,11 @@
 // approval is scored as it waits: nothing is approved, and nothing is changed.
 import { MemorySaver } from '@langchain/langgraph';
 import { createSupportGraph } from './graph/index.ts';
+import type { TicketState } from './graph/index.ts';
 import { createModel } from './model.ts';
 import type { ModelClient, ModelSettings } from './model.ts';
 import { passed, scoreTicket } from './score.ts';
-import type { TicketResult, TicketSet } from './score.ts';
+import type { Draft, TicketResult, TicketSet } from './score.ts';
 import { createFileShop } from './shop.ts';
 
 export const MAX_USD = 0.25;
@@ -101,13 +102,24 @@ export async function runEval(options: EvalOptions): Promise<EvalRun> {
         ofTicket = NONE;
         const failedBefore = failedCalls;
         const started = performance.now();
-        let state;
+        const config = { configurable: { thread_id: ticket.id } };
+        // The state keeps only the last draft, so each one is taken as its step ends
+        const notPassed: Draft[] = [];
+        let text = '';
         try {
-            state = await graph.invoke({ ticket: ticket.text }, { configurable: { thread_id: ticket.id } });
+            const updates = await graph.stream({ ticket: ticket.text }, { ...config, streamMode: 'updates' });
+            for await (const update of updates) {
+                if ('draft' in update) text = (update.draft as Partial<TicketState>).draftText ?? text;
+                if (!('check' in update)) continue;
+                const { rejected, personReason } = update.check as Partial<TicketState>;
+                if (rejected) notPassed.push({ text, verdict: 'rejected', reason: rejected });
+                else if (personReason) notPassed.push({ text, verdict: 'unchecked', reason: personReason });
+            }
         } catch (error) {
             if (!(error instanceof Stopped)) throw error;
             return { results, stopped: error.message, totals };
         }
+        const state = (await graph.getState(config)).values as TicketState;
         const marks = scoreTicket(ticket, state, set.patterns);
         const result: TicketResult = {
             id: ticket.id,
@@ -120,6 +132,8 @@ export async function runEval(options: EvalOptions): Promise<EvalRun> {
             outcome: state.outcome,
             reply: state.reply,
             steps: state.steps,
+            facts: state.facts,
+            notPassed,
         };
         results.push(result);
         onTicket?.(result);
