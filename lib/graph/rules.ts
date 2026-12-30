@@ -90,12 +90,13 @@ const ADDRESS_MENTIONS = {
         String.raw`\b(?:equivo(?:c|qu)\w+ (?:de|en|con)(?: la| mi)?|mal(?: la| mi)) +${DIRECCION}`,
     ],
 };
-// Not "please don't cancel it" or "I don't want a refund"
+// Not "please don't cancel it", "I don't want a refund" or "no quiero que me devuelvan el dinero"
 const CANCELS_OR_REFUNDS =
-    /(?<!(\bnot|\bnever|\bno|n't)( +(want|need|quiero|quieran))?( +(to|a|un|una|my))? +)\b(refund(s|ed|ing)?|money back|reembols\w+|devolucion|devolver(me)?|mi dinero|cancel|cancell?ing|cancell?ation|call(ing)? off|((cancel|anul)(ar|en?|a|o))(me|nos)?(l[oa]s?)?|(cancel|anul)acion)\b/;
+    /(?<!(\bnot|\bnever|\bno|n't)( +(want|need|quiero|quieran))?( +que)?( +(me|nos))?( +(to|a|un|una|my))? +)\b(refund(s|ed|ing)?|money back|reembols\w+|devolucion|devolver(me)?|devuelv\w+( +todo)?( +(el|mi|nuestro))? +dinero|mi dinero|cancel|cancell?ing|cancell?ation|call(ing)? off|((cancel|anul)(ar|en?|a|o))(me|nos)?(l[oa]s?)?|(cancel|anul)acion)\b/;
 // The address, called "it": "I put my old address. Can you change it? If not, please cancel."
+// Not where the customer says that they couldn't: "I can't change it, so please cancel"
 const CHANGES_IT =
-    /\b(change|update|correct|fix|amend|edit) (it|this|that)\b(?! (for|to) (a |my )?(full )?(refund|money))|\b(cambi|corrig|corrij|correg|modifi|actuali)\w*l[oa]\b(?! por (un|una|el|mi) )/;
+    /(?<!\b(can't|cannot|couldn't|unable to|no way to|too late to) )\b(change|update|correct|fix|amend|edit) (it|this|that)\b(?! (for|to) (a |my )?(full )?(refund|money))|(?<!\bno (puedo|pude) )\b(cambi|corrig|corrij|correg|modifi|actuali)\w*l[oa]\b(?! por (un|una|el|mi) )/;
 // These are read only in a ticket that speaks of an order: "change the colour" may be about a lamp.
 // Some don't cross another "from" or "in": "remove the wax from the lamp from order A1031" is about the lamp.
 const ITEM_CHANGES = {

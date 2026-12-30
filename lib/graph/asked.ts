@@ -320,6 +320,35 @@ function mayMeanUnknown(rest: string, order: Order): boolean {
     return !new RegExp(items).test(marked) && !isPlain(marked);
 }
 
+// What adds a further thing to an item, as in "the mug and the lid" or "the mug from orderid, plus a lid".
+// The word that it captures is the first one that says what is added.
+const ADDING = '(and|plus|y|e|as well as|along with|together with|junto con)';
+const BEFORE_A_THING =
+    'also|too|then|even|just|as well|please|por favor|tambien|ademas|the|a|an|my|this|that|these|those|our|its|el|la|los|las|un|una|mi|mis|su';
+// A new sentence adds to the request when it opens with "also" or "and"
+const JOINS = ` ?[,;&+]| ?[.!?] (also|and)(?![\\w'])| ${ADDING}(?![\\w'])`;
+const ADDED = new RegExp(
+    '\\|( please| por favor)?' +
+        '( (from|on|in|of|de|del|en)( (my|the|this|that|our|el|mi|este))?( (order|pedido))?( (number|numero|no\\.?))?)?' +
+        '( ?,? ?orderid\\b)?( please| por favor)?' +
+        `(${JOINS})+(${JOINS}| ?;| (${BEFORE_A_THING})(?![\\w']))*` +
+        ` ?(?!(${BEFORE_A_THING})(?![\\w']))([\\p{L}'-]+)`,
+    'gu',
+);
+// Words that are not plain ones, but go on with the sentence and name no thing
+const GOES_ON = /^(they|he|she|which|that's|there's|return(ing)?|give|issue|email|reply|contact|tell|estan|llego|llegaron)$/;
+
+// Whether something that code doesn't know is added to an item. The order's items are each written as "|"
+// in `rest`.
+function addsUnknown(rest: string, order: Order): boolean {
+    // The words of an item's name are part of it: "and the narrow oak bookcase"
+    const marked = bare(rest).replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
+    return [...marked.matchAll(ADDED)].some((found) => {
+        const word = found.at(-1)!;
+        return !isPlain(word) && !GOES_ON.test(word);
+    });
+}
+
 // The words for the order's items where the ticket has them, each with what is said of how many
 function readMentions(text: string, order: Order): Mention[] | string {
     const own = either(order.lines.flatMap((line) => nounsOf(line).flatMap((words) => words.split('|'))));
@@ -525,6 +554,10 @@ function read(ticket: string, order: Order, language: string, wording: Wording):
             const named = isPart && wording.parts ? linesAskedFor(text, mentions, order) : null;
             if (named && [...counted.keys()].some((line) => !named.has(line))) {
                 return unclear('It speaks of an item without asking for a refund of it.');
+            }
+            // A part may not be all that is meant if something else is named too: "the mug and the shelf"
+            if (isPart && wording.parts && (other.test(text) || addsUnknown(marked, order))) {
+                return unclear('It names something that may not be on the order.');
             }
             asked = counted;
         } else if (!asksAll) {

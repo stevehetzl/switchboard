@@ -278,6 +278,31 @@ test('another language does not get the whole of several items', async () => {
     assert.ok(asked.unclear, JSON.stringify(asked));
 });
 
+test('a second item that code doesn’t know is not dropped', async () => {
+    await unclear('A1022', [
+        'Please refund the mug and the shelf from A1022',
+        'Please refund the mug and shelf from A1022.',
+        'Please refund the mug and the lid from A1022.',
+        'Please refund the mug from A1022 and the lid.',
+        'Please refund the mug (A1022), plus the glass lid.',
+        'Please refund the mug, the lid and the hooks, A1022.',
+        'Please refund the mug & also the lid, A1022.',
+        'Please refund the mug as well as the new lid, A1022.',
+        'Please refund the mug from A1022. The shelf too.',
+        'Please refund the mug. Also the lid. A1022',
+        'Please refund the mug. And also, the lid. A1022',
+        'Quiero el reembolso de la taza y el estante del pedido A1022.',
+        'Quiero el reembolso de la taza y también la tapa, pedido A1022.',
+    ]);
+    await unclear('A1042', ['Please refund one mug and the lid from A1042.']);
+    await expect('A1022', [
+        ['Please refund the mug from A1022 and let me know.', 1400, '1 x Stoneware mug'],
+        ['Please refund the mug, A1022, and return my money to my card.', 1400, '1 x Stoneware mug'],
+        ['Please refund the mug from order A1022, thanks. It arrived chipped.', 1400, '1 x Stoneware mug'],
+        ['Quiero el reembolso de la taza del pedido A1022, y que me avisen.', 1400, '1 x Stoneware mug'],
+    ]);
+});
+
 // A1049: 2 cushion covers at $22. A1048: a bowl at $36 and a teapot at $42. A1047: a bookcase at $159.
 async function cancels(orderId, whole, tickets, language = 'en') {
     const order = await shop.findOrder(orderId);
