@@ -21,7 +21,7 @@ const MINI_STATES: Record<Panel['mini']['state'], string> = {
 // The two sides, to click on, and the models of each. Everyone sees them, but they work only for the owner.
 // After a change the page is read again, so that it shows what was saved.
 export default function SwitchControls({ panel, owner }: { panel: Panel; owner: boolean }) {
-    const { mode, models, mini } = panel;
+    const { mode, models } = panel;
     const router = useRouter();
     // Shown by the control that failed: the switch, or one side's models
     const [error, setError] = useState<{ at: 'mode' | Side; text: string }>();
@@ -89,9 +89,6 @@ export default function SwitchControls({ panel, owner }: { panel: Panel; owner: 
             <p role="alert" className="warning">
                 {error?.at === 'mode' && error.text}
             </p>
-            {mode === 'mini' && (mini.state === 'offline' || mini.state === 'not_ready') && (
-                <p className="warning">New tickets wait in line until the Mac mini can take them.</p>
-            )}
             <div className={owner ? 'models' : 'models locked'}>
                 {SIDES.map((side) => (
                     <form key={side} onSubmit={(event) => add(event, side)}>
