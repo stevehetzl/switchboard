@@ -21,7 +21,8 @@ export default function SwitchControls({
     children: ReactNode;
 }) {
     const router = useRouter();
-    const [error, setError] = useState('');
+    // Shown by the control that failed: the switch, or one side's models
+    const [error, setError] = useState<{ at: 'mode' | Side; text: string }>();
     const [sending, setSending] = useState(false);
     const [refreshing, startRefresh] = useTransition();
     const [names, setNames] = useState<Record<Side, string>>({ cloud: '', mini: '' });
@@ -29,8 +30,9 @@ export default function SwitchControls({
 
     async function send(change: SwitchChange): Promise<boolean> {
         if (busy) return false;
+        const at = change.action === 'mode' ? 'mode' : change.side;
         setSending(true);
-        setError('');
+        setError(undefined);
         let saved = false;
         try {
             const response = await fetch('/api/switch', {
@@ -40,9 +42,9 @@ export default function SwitchControls({
             });
             saved = response.ok;
             if (saved) startRefresh(() => router.refresh());
-            else setError(((await response.json()) as { error?: string }).error ?? NOT_CHANGED);
+            else setError({ at, text: ((await response.json()) as { error?: string }).error ?? NOT_CHANGED });
         } catch {
-            setError(NOT_CHANGED);
+            setError({ at, text: NOT_CHANGED });
         }
         setSending(false);
         return saved;
@@ -71,7 +73,7 @@ export default function SwitchControls({
                 ))}
             </fieldset>
             <p role="alert" className="warning">
-                {error}
+                {error?.at === 'mode' && error.text}
             </p>
             {children}
             <details>
@@ -121,6 +123,9 @@ export default function SwitchControls({
                             <button type="submit" aria-disabled={busy}>
                                 Add
                             </button>
+                        </p>
+                        <p role="alert" className="warning">
+                            {error?.at === side && error.text}
                         </p>
                     </form>
                 ))}
