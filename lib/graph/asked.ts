@@ -349,14 +349,21 @@ const ADDED = new RegExp(
 // A join anywhere further on. Not ";", which may stand for how long ago.
 const ADDED_LATER = new RegExp(`(${JOINS})${ADDED_WORD}`, 'gu');
 const NEXT_SENTENCE = new RegExp(`(?<=[.!?]) (?!(?:${BRACKET})?${GOES_FURTHER}(?![\\w'])|orderid\\b)`);
+// A sentence of its own may close with an adding word instead: "The lid too.", "La tapa también, gracias."
+// Only where the word ends the clause, so that "too late" adds nothing.
+const ADDED_ALONE = new RegExp(
+    `^${ADDED_WORD}.*?(?<![\\w'])(?:too|also|as well|tambien)(?![\\w'])` +
+        '(?: ?,? ?(?:please|por favor|thanks|thank you|gracias|orderid)\\b)*(?= ?[,;:)\\]]| [-–—] |$)',
+    'u',
+);
 // Words that are not plain ones, but go on with the sentence and name no thing
 const GOES_ON = /^(they|he|she|which|that's|there's|return(ing)?|give|issue|email|reply|contact|tell|estan|llego|llegaron)$/;
 // Plain words in a cancellation that, added to an item, ask for money that is not for it
 const FEE = /^(shipping|delivery|postage|envio)$/;
 
-// Whether something that code doesn't know is added to an item: right after one, or further on in a
-// sentence that asks for it, as in "refund the mug I ordered and the lid". The order's items are each
-// written as "|" in `rest`.
+// Whether something that code doesn't know is added to an item: right after one, further on in a
+// sentence that asks for it, as in "refund the mug I ordered and the lid", or in a later sentence that
+// closes by saying that it is one more. The order's items are each written as "|" in `rest`.
 function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
     // The words of an item's name are part of it: "and the narrow oak bookcase"
     const marked = bare(rest).replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
@@ -364,7 +371,14 @@ function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
         .split(NEXT_SENTENCE)
         .filter((sentence) => sentence.includes('|') && request.test(sentence))
         .flatMap((sentence) => [...sentence.slice(sentence.indexOf('|')).matchAll(ADDED_LATER)]);
-    return [...marked.matchAll(ADDED), ...later].some((found) => {
+    const alone = marked
+        .split(/[.!?]+/)
+        .slice(1)
+        .flatMap((sentence) => {
+            const found = ADDED_ALONE.exec(` ${sentence.replace(/^[^\p{L}|]+/u, '').trimEnd()}`);
+            return found ? [found] : [];
+        });
+    return [...marked.matchAll(ADDED), ...later, ...alone].some((found) => {
         const word = found.at(-1)!;
         return FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word));
     });
