@@ -209,6 +209,25 @@ const unclear = (why: string) => ({ unclear: why });
 const describing = (order: Order) =>
     `${either(order.lines.flatMap((line) => plain(line.name).toLowerCase().split(' ')))}|${DESCRIBING}`;
 
+// Whether a phrase that would ask for the whole order is itself about something else: "cancel the order
+// for the pot", "the pot on my order cancelled", "my pot order cancelled". The order's items are each
+// written as "|" in `rest`.
+function narrowsCancel(rest: string, order: Order): boolean {
+    const item = (determiners: string) => `( (${determiners}))?( (${describing(order)})){0,3} \\|`;
+    const adjective = '(whole|entire|full|recent|last|latest|new)';
+    const cancelled = 'order( orderid)?( to be)? cancell?ed\\b';
+    return new RegExp(
+        [
+            `\\b(${CANCEL_VERB}|cancell?ation (of|for|on))${THE_ORDER} (for|of)\\b` +
+                `(?! (me|us|both|orderid)\\b|${item('the|my|this|that|these|those|our')})`,
+            `(\\b${ANULA}|\\b(cancelacion|anulacion) (de|del))${EL_PEDIDO} (de|del|para)\\b` +
+                `(?! orderid\\b|${item('el|la|los|las|mi|mis|este|esta|estos|estas')})`,
+            `(?<!(\\||\\ball|\\bwhole|\\beverything) )\\b(on|in|from|of)( (my|the|this|that|our))?( ${adjective})? ${cancelled}`,
+            `\\b(my|the|this|that|our) (?!(${adjective.slice(1, -1)}|orderid)\\b)\\w+ ${cancelled}`,
+        ].join('|'),
+    ).test(rest);
+}
+
 // The words for the order's items where the ticket has them, each with what is said of how many
 function readMentions(text: string, order: Order): Mention[] | string {
     const own = either(order.lines.flatMap((line) => nounsOf(line).flatMap((words) => words.split('|'))));
@@ -381,6 +400,9 @@ function read(ticket: string, order: Order, language: string, wording: Wording):
         let rest = text;
         // Not ";", which stands for how long ago: "more than one mug" is not "more than a week"
         for (const { start, end } of mentions) rest = rest.slice(0, start) + '|'.repeat(end - start) + rest.slice(end);
+        if (!wording.parts && narrowsCancel(rest, order)) {
+            return unclear('It asks to cancel something that code can’t read.');
+        }
         rest = rest.replace(asWhole, ';');
         const both = units === 2 && rest.search(BOTH) >= 0;
         if (both) rest = rest.replace(BOTH, ';');

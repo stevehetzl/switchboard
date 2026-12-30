@@ -304,6 +304,11 @@ test('the whole order is to be cancelled when it is asked for as such, or by all
         'Please cancel both cushion covers from A1049.',
         'Please cancel the two covers, A1049.',
         'Please cancel the linen cushion covers, A1049.',
+        'Please cancel the order for me, A1049.',
+        'Please cancel my order of the two cushion covers, A1049.',
+        'I want all of my order cancelled, A1049.',
+        'I want the A1049 order cancelled.',
+        'I would like for my order to be cancelled, A1049.',
     ]);
     await cancels(
         'A1049',
@@ -350,7 +355,20 @@ test('a part of an order, or what code can’t tell, is not a cancellation of th
         'Cancel order A1048, only the lid.',
         // A word for no item of the order, beside a request for all of it
         'Please cancel order A1048. I want to cancel the pot.',
+        // Or inside the phrase that would ask for all of it
+        'Please cancel the order for the pot, A1048.',
+        'Please cancel order A1048 for the lid.',
+        'I’d like a cancellation of the order for the pot, A1048.',
+        'I want the pot on order A1048 cancelled.',
+        'I want the lid from my recent order cancelled, A1048.',
+        'I want my pot order cancelled, A1048.',
     ]);
+    await cancels(
+        'A1048',
+        false,
+        ['Cancelen el pedido de la olla, A1048.', 'Solicito la cancelación del pedido de la olla, A1048.'],
+        'es',
+    );
     await cancels(
         'A1049',
         false,
