@@ -34,10 +34,7 @@ export default async function SwitchPanel() {
     return (
         <section aria-labelledby="switch-title">
             <h2 id="switch-title">Where it runs</h2>
-            <p className="notice">
-                The same agent runs on a cloud model or on a Mac mini at the owner&rsquo;s home. Only the owner can flip
-                the switch; your ticket goes to the side that is lit.
-            </p>
+            <p className="notice">The site&rsquo;s owner picks which one answers.</p>
             {problem && <p className="warning">{problem}</p>}
             {panel && (
                 <>
