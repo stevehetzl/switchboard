@@ -421,8 +421,26 @@ test('a cancellation that may mean a thing that code doesn’t know is not of th
         'Please cancel order A1048, the lid.',
         'Please cancel my order (A1048): the glass lid.',
         'Cancel order A1048. The lid.',
+        'Please cancel order A1048, the lid, please.',
+        'Please cancel order A1048, the lid, thanks.',
+        'Please cancel order A1048, the lid thank you.',
+        'Please cancel order A1048, please, the lid.',
+        'Cancel order A1048, a lid.',
+        'Cancel order A1048, lid.',
+        'Cancel order A1048, the lid from it.',
+        'Cancel order A1048, the lid - thanks.',
     ]);
-    await cancels('A1048', false, ['La tapa del pedido A1048. Quiero cancelarlo.', 'Cancelen el pedido A1048, la tapa.'], 'es');
+    await cancels(
+        'A1048',
+        false,
+        [
+            'La tapa del pedido A1048. Quiero cancelarlo.',
+            'Cancelen el pedido A1048, la tapa.',
+            'Cancelen el pedido A1048, la tapa, por favor.',
+            'Cancelen el pedido A1048, una tapa gracias.',
+        ],
+        'es',
+    );
     await cancels('A1049', false, ['The zips on the linen cushion covers from A1049. Please cancel them all.']);
     // A request by name, or in plain words, is still of the whole order
     await cancels('A1049', true, [
@@ -433,7 +451,22 @@ test('a cancellation that may mean a thing that code doesn’t know is not of th
         'I changed my mind about order A1049. Please cancel it.',
         'Order A1049 has not shipped yet. Can you cancel it?',
         'Cancel order A1049. The kitchen is not ready for new things.',
+        'Please cancel order A1049, thanks.',
+        'Please cancel order A1049, my mistake, thank you.',
+        'Please cancel order A1049. Thanks in advance.',
+        'Cancel order A1049, please. Please confirm.',
+        'Cancel order A1049. Best regards',
     ]);
+    await cancels(
+        'A1049',
+        true,
+        [
+            'Cancelen el pedido A1049, por favor. Muchas gracias.',
+            'Cancelen el pedido A1049. Un cordial saludo.',
+            'Cancelen el pedido A1049. Gracias de antemano.',
+        ],
+        'es',
+    );
 });
 
 test('the sample tickets and the test set ask to cancel the whole order where the policy is to allow it', async () => {

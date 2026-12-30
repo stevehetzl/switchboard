@@ -138,7 +138,7 @@ const PLAIN_WORDS = [
     'address|colou?r|size|mistake|accident|wrong|changed?|mind|plans?|decided|longer|need(ed)?|want(ed)?',
     'send|sent|shipped|about',
     // Politeness
-    'hi|hello|hey|dear|please|thanks?|you|your|many|much|kind(ly)?|regards|cheers|sorry|ok',
+    'hi|hello|hey|dear|please|thanks?|you|your|many|much|kind(ly)?|best|regards|cheers|sorry|ok|advance|confirm\\w*',
     // When
     'today|yesterday|tonight|morning|afternoon|evening|day|week|month|hour|minute|moment',
     'now|just|ago|already|earlier|before|after|soon|yet|still|again|immediately|asap|when',
@@ -149,7 +149,8 @@ const PLAIN_WORDS = [
     // Spanish
     '(cancel|anul)\\w*|pedido|pedi(do)?|compre|comprado|hice|hecho|puse|acabo|hacer|numero|reembolso|dinero',
     'direccion|color|equivoque|equivocad[oa]|equivocacion|error|cambie|cambiado|opinion|idea',
-    'hola|buen[oa]s?|dias?|tardes?|noches?|saludos|gracias|favor|disculpen|siento|muy|mal',
+    'hola|buen[oa]s?|dias?|tardes?|noches?|saludos?|cordial(es)?|atentamente|gracias|much(as|isimas)|antemano',
+    'favor|disculpen|siento|muy|mal',
     'hoy|ayer|anoche|manana|tarde|ahora|ya|antes|hace|todavia|aun|enviado',
     'quiero|queria|quisiera|necesito|puedo|puede[n]?|he|hemos|ha|es|esta|este|yo|nos|mi|mis',
     'el|la|las|lo|los|un|una|y|o|pero|porque|que|como|si|de|del|en|con|por|para|al|se',
@@ -286,9 +287,9 @@ function mayMeanUnknown(rest: string, order: Order): boolean {
 
     // With the order named, only a thing set right after it can be what is meant: "cancel order A1048,
     // the lid"
-    const named = [...marked.matchAll(new RegExp(`(${CANCEL_BY_NAME})( please| por favor)?`, 'g'))];
+    const named = [...marked.matchAll(new RegExp(`(${CANCEL_BY_NAME})( ?,? ?(please|por favor)\\b)*`, 'g'))];
     const setAfter =
-        /^ ?([,:;.(]| -+| [–—]) ?((the|my|this|that|el|la|los|las|mi) ([\p{L}']+ ){0,2}[\p{L}']+)(?= ?([.!?;)]|$| please\b| por favor\b))/u;
+        /^ ?([,:;.(]| -+| [–—]) ?(((the|my|this|that|a|an|el|la|los|las|mi|un|una) )?([\p{L}']+ ){0,2}[\p{L}']+)(?= ?[,.!?;()–—]| -|$| (please|por favor|thanks?|gracias|from|of|on|in|de|del)\b)/u;
     if (named.length) {
         return named.some(({ 0: phrase, index }) => {
             const found = setAfter.exec(marked.slice(index + phrase.length));
