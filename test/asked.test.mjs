@@ -412,6 +412,26 @@ test('a part of an order, or what code can’t tell, is not a cancellation of th
     await cancels('A1048', false, ['Bitte stornieren Sie meine Bestellung A1048.'], 'de');
 });
 
+test('what is next to items right after the verb, or after an abbreviation, is read too', async () => {
+    await cancels('A1049', false, [
+        'Please cancel both covers, the zips.',
+        'Please cancel both covers. The zips.',
+        'About the zips. Please cancel both covers.',
+        'Please cancel the two covers, thanks, the zips. A1049',
+    ]);
+    await cancels('A1049', false, ['Cancelen las dos fundas, las cremalleras. Pedido A1049.'], 'es');
+    // The dots of an abbreviation end no sentence
+    await cancels('A1048', false, [
+        'Please cancel order A1048, i.e. the lid.',
+        'Please cancel order A1048, i.e the lid.',
+        'Please cancel it, i.e. the lid. A1048',
+    ]);
+    await cancels('A1049', true, [
+        'Please cancel both covers, thank you. A1049',
+        'I ordered by mistake. Please cancel both covers before the order ships.',
+    ]);
+});
+
 test('a cancellation that may mean a thing that code doesn’t know is not of the whole order', async () => {
     await cancels('A1048', false, [
         'About order A1048: the lid. Please cancel it.',

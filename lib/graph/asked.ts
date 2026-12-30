@@ -295,17 +295,20 @@ const PRECEDES = /([^.!?]*[.!?]+)?[^.!?]*$/;
 // Whether a cancellation may mean a thing that code doesn't know. The order's items are each written
 // as "|" in `rest`.
 function mayMeanUnknown(rest: string, order: Order): boolean {
-    // The words of an item's name are part of it: "the linen covers"
-    const marked = rest.replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
+    // The words of an item's name are part of it: "the linen covers". And the dots of "i.e." end no sentence.
+    const marked = rest
+        .replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '')
+        .replace(/\b\p{L}(\.\p{L}\b)+\.?/gu, (short) => short.replaceAll('.', ''));
 
-    // With the order named, what is next to the request can still be what is meant: "cancel order A1048,
-    // the lid", "About the lid. Please cancel order A1048." After it, that is read to the end of the
-    // sentence, or of the next one where the request ends its own; before it, from the start of the
-    // sentence before.
+    // With the order named, or its items right after the verb, what is next to the request can still be what
+    // is meant: "cancel order A1048, the lid", "cancel both covers, the zips", "About the lid. Please cancel
+    // order A1048." After it, that is read to the end of the sentence, or of the next one where the request
+    // ends its own; before it, from the start of the sentence before.
     const byName = `${CANCEL_BY_NAME}|\\b${CANCEL_VERB}( (the|my|this|that))? (everything|(whole|entire) (order|thing))\\b`;
+    const items = `\\b(${CANCEL_VERB}|${ANULA})( (both|all|the two|ambos|ambas|los dos|las dos|todos|todas))?( of)?( (the|my|these|those|our|this|that|el|la|los|las|mi|mis))?( ${NUMBER})? \\|+`;
     const politely = '( ?,? ?(please|por favor|thanks|thank you|gracias)\\b)*';
-    const named = [...marked.matchAll(new RegExp(`(${byName})${politely}`, 'g'))];
-    const besideUnknown = named.some(
+    const requests = [...marked.matchAll(new RegExp(`(${byName}|${items})${politely}`, 'g'))];
+    const besideUnknown = requests.some(
         ({ 0: phrase, index }) =>
             !isPlain(PRECEDES.exec(marked.slice(0, index))![0]) ||
             !isPlain(FOLLOWS.exec(marked.slice(index + phrase.length))![1]),
@@ -313,10 +316,9 @@ function mayMeanUnknown(rest: string, order: Order): boolean {
     if (besideUnknown) return true;
     // A "cancel it" beside it still only points: "The lid. Please cancel it. Confirm the cancellation of
     // the order."
-    if (named.length && !new RegExp(CANCEL_BY_PRONOUN).test(marked)) return false;
+    if (requests.length && !new RegExp(CANCEL_BY_PRONOUN).test(marked)) return false;
 
-    // The items themselves, right after the verb, say what is meant too: "cancel both covers"
-    const items = `\\b(${CANCEL_VERB}|${ANULA})( (both|all|the two|ambos|ambas|los dos|las dos|todos|todas))?( of)?( (the|my|these|those|our|this|that|el|la|los|las|mi|mis))?( ${NUMBER})? \\|`;
+    // The items themselves, right after the verb, say what "it" is: "cancel both covers"
     return !new RegExp(items).test(marked) && !isPlain(marked);
 }
 
