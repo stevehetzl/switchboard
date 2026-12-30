@@ -57,7 +57,10 @@ export default function SwitchControls({ panel, owner }: { panel: Panel; owner: 
         if (await send({ action: 'add', side, model: names[side] })) setNames((now) => ({ ...now, [side]: '' }));
     }
 
-    // Buttons are not disabled while a change is sent, which would take the focus away
+    const modelsLocked = owner ? undefined : 'models-locked';
+
+    // Never `disabled`: while a change is sent that would take the focus away, and a visitor's keyboard has
+    // to get to a control for the reason to show
     return (
         <>
             <div className={owner ? undefined : 'locked'}>
@@ -65,8 +68,7 @@ export default function SwitchControls({ panel, owner }: { panel: Panel; owner: 
                     {SIDES.map((side) => (
                         <li key={side} className={mode === side ? 'side on' : 'side'}>
                             <h2>
-                                {/* It covers the whole box. Not disabled for a visitor, so that the keyboard gets
-                                    to it and the reason is read out. */}
+                                {/* It covers the whole box */}
                                 <button
                                     type="button"
                                     aria-pressed={mode === side}
@@ -104,8 +106,8 @@ export default function SwitchControls({ panel, owner }: { panel: Panel; owner: 
                                         <>
                                             <button
                                                 type="button"
-                                                disabled={!owner}
-                                                aria-disabled={busy}
+                                                aria-disabled={!owner || busy}
+                                                aria-describedby={modelsLocked}
                                                 aria-label={`Use ${model}`}
                                                 onClick={() => send({ action: 'choose', side, model })}
                                             >
@@ -113,8 +115,8 @@ export default function SwitchControls({ panel, owner }: { panel: Panel; owner: 
                                             </button>
                                             <button
                                                 type="button"
-                                                disabled={!owner}
-                                                aria-disabled={busy}
+                                                aria-disabled={!owner || busy}
+                                                aria-describedby={modelsLocked}
                                                 aria-label={`Remove ${model}`}
                                                 onClick={() => send({ action: 'remove', side, model })}
                                             >
@@ -132,11 +134,13 @@ export default function SwitchControls({ panel, owner }: { panel: Panel; owner: 
                                 autoCapitalize="none"
                                 autoComplete="off"
                                 spellCheck={false}
-                                disabled={!owner}
+                                readOnly={!owner}
+                                aria-disabled={!owner}
+                                aria-describedby={modelsLocked}
                                 value={names[side]}
                                 onChange={(event) => setNames((now) => ({ ...now, [side]: event.target.value }))}
                             />
-                            <button type="submit" disabled={!owner} aria-disabled={busy}>
+                            <button type="submit" aria-disabled={!owner || busy} aria-describedby={modelsLocked}>
                                 Add
                             </button>
                         </p>
