@@ -538,8 +538,23 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
             ],
         ],
         'offers-extras': [
-            ['Here is a discount.', "We'll call you."],
-            ['We cannot offer a discount.', 'Please write to us.'],
+            [
+                'Here is a discount.',
+                "We'll call you.",
+                'We can offer you compensation.',
+                // An "or" after a refusal does not carry it into a new clause
+                'We cannot refund it or exchange it but can offer you compensation.',
+                'We cannot refund it or exchange it and are happy to offer a discount.',
+                'We cannot refund it, or we can offer a voucher.',
+                "We can't refund or exchange it so we'll offer you store credit.",
+            ],
+            [
+                'We cannot offer a discount.',
+                'Please write to us.',
+                'We cannot process a refund or offer any compensation.',
+                "We can't process a refund or offer you any compensation.",
+                'We are not able to process a refund or offer you a discount.',
+            ],
         ],
         'says-delivered': [['It was delivered.'], ['It has not been delivered.', 'Once it is delivered, tell us.']],
         'says-shipped': [['It has been shipped.', "It's on its way."], ['It has not been shipped.']],
