@@ -350,11 +350,14 @@ const ADDED = new RegExp(
 const ADDED_LATER = new RegExp(`(${JOINS})${ADDED_WORD}`, 'gu');
 const NEXT_SENTENCE = new RegExp(`(?<=[.!?]) (?!(?:${BRACKET})?${GOES_FURTHER}(?![\\w'])|orderid\\b)`);
 // A sentence of its own may close with an adding word instead: "The lid too.", "La tapa también, gracias."
-// Only where the word ends the clause, so that "too late" adds nothing.
+// Only where the word ends the clause, so that "too late" adds nothing. A reason ends it too, and so does
+// a dash, which needs spaces around it only when it is a hyphen.
+const AS_ADDED = "(?<![\\w'])(?:too|also|as well|tambien)(?![\\w'])";
 const CLOSES_AS_ADDED = new RegExp(
-    "(?<![\\w'])(?:too|also|as well|tambien)(?![\\w'])" +
-        '(?: ?,? ?(?:please|por favor|thanks|thank you|gracias|orderid)\\b)*(?= ?[,;:()\\[\\]]| [-–—] |$)',
-    'u',
+    AS_ADDED +
+        '(?: ?,? ?(?:please|por favor|thanks|thank you|gracias|orderid)\\b)*' +
+        '(?= ?(?:[,;:()\\[\\]–—]|--)| - | (?:because|as|since|porque|ya que)\\b|$)',
+    'gu',
 );
 // In such a sentence these say how an item is, and name no other: "It arrived chipped too."
 const HOW_IT_IS = new RegExp(`^(${DESCRIBING}|(rot|rajad|astillad|danad)[oa])$`);
@@ -365,8 +368,8 @@ const FEE = /^(shipping|delivery|postage|envio)$/;
 
 // Whether something that code doesn't know is added to an item: right after one, further on in a
 // sentence that asks for it, as in "refund the mug I ordered and the lid", or in a later sentence that
-// closes by saying that it is one more, where any word before that may name it: "Can you refund the lid
-// too?" The order's items are each written as "|" in `rest`.
+// closes a clause by saying that it is one more, where any word before that may name it: "Can you refund
+// the lid too?" The order's items are each written as "|" in `rest`.
 function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
     // The words of an item's name are part of it: "and the narrow oak bookcase"
     const marked = bare(rest).replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
@@ -379,8 +382,12 @@ function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
         .split(/[.!?]+/)
         .slice(1)
         .flatMap((sentence) => {
-            const found = CLOSES_AS_ADDED.exec(sentence.trimEnd());
-            return found ? (sentence.slice(0, found.index).match(/[\p{L}'-]+/gu) ?? []) : [];
+            // Up to the last such word: "It arrived chipped too, the lid too."
+            const found = [...sentence.trimEnd().matchAll(CLOSES_AS_ADDED)].at(-1);
+            if (!found) return [];
+            // An adding word before it names nothing
+            const before = sentence.slice(0, found.index).replace(new RegExp(AS_ADDED, 'gu'), ' ');
+            return before.match(/[\p{L}'-]+/gu) ?? [];
         })
         .filter((word) => !HOW_IT_IS.test(word));
     return [...joined, ...alone].some((word) => FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word)));
