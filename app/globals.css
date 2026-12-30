@@ -247,7 +247,8 @@ textarea {
     font: inherit;
     /* Any smaller, and a phone zooms in on the box */
     font-size: 1rem;
-    resize: none;
+    /* Can be dragged bigger in a browser where it does not grow by itself */
+    resize: vertical;
     field-sizing: content;
     min-height: 7.5rem;
     max-height: 22rem;
@@ -717,4 +718,10 @@ footer p {
 
 .reply textarea {
     padding-bottom: 0.875rem;
+}
+
+@supports (field-sizing: content) {
+    textarea {
+        resize: none;
+    }
 }
