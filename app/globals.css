@@ -206,6 +206,10 @@ p.warning:empty {
         grid-row: span 2;
     }
 
+    .home .about {
+        grid-column: 1;
+    }
+
     .columns.ticket {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
