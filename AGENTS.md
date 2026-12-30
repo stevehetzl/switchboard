@@ -67,7 +67,7 @@ An issue that needs a choice not listed here names it; don't choose one on the s
 choice here.
 
 Stack: **Next.js 16** (App Router, TypeScript, React 19) on Node 24, on Vercel:
-https://switchboard-seven-liart.vercel.app.
+https://switchboard.stevehetzel.com.
 
 Layout (folders that don't exist yet come with their issues):
 
