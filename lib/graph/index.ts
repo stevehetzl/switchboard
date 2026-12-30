@@ -11,7 +11,7 @@ import type { ModelClient, Side } from '../model.ts';
 import { decide, dollars } from '../policy.ts';
 import type { Ask, Decision } from '../policy.ts';
 import type { Clock, Order, Shop } from '../shop.ts';
-import { askedRefund } from './asked.ts';
+import { askedRefund, notWholeCancel } from './asked.ts';
 import { checkReply } from './check.ts';
 import { lookUp, policyFact } from './facts.ts';
 import type { Category } from './facts.ts';
@@ -218,19 +218,23 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
         let decision = decide(order, ask, today);
         // The items that a refund of a part is for
         let part: string | null = null;
+        const toPerson = (what: string, reason: string) => ({
+            decision: { outcome: 'needs_person' as const, amountCents: 0, reason },
+            personReason: reason,
+            steps: step(`${what} needs a person. ${reason}`),
+        });
         // A refusal holds for any part of an order, so only without one does it matter how much is asked
         if (ask.kind === 'refund' && decision.outcome !== 'refused') {
             const asked = askedRefund(ticket, order, sorted!.language);
             if ('unclear' in asked) {
-                const reason = `Code can't tell how much of order ${order.id} to refund. ${asked.unclear}`;
-                return {
-                    decision: { outcome: 'needs_person' as const, amountCents: 0, reason },
-                    personReason: reason,
-                    steps: step(`Refund needs a person. ${reason}`),
-                };
+                return toPerson('Refund', `Code can't tell how much of order ${order.id} to refund. ${asked.unclear}`);
             }
             part = asked.part;
             decision = decide(order, { ...ask, amountCents: asked.amountCents }, today);
+        }
+        if (ask.kind === 'cancel' && decision.outcome !== 'refused') {
+            const why = notWholeCancel(ticket, order, sorted!.language);
+            if (why) return toPerson('Cancellation', `Code cancels only the whole of order ${order.id}. ${why}`);
         }
         const { outcome, amountCents, reason } = decision;
         const what = kind === 'refund' ? 'Refund' : 'Cancellation';

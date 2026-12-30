@@ -120,7 +120,9 @@ name the items or ask for the order as a whole, in English or Spanish, and a par
 the request itself ("refund the mug"). When code can't tell which part is meant ("the mug" of two,
 half of the money, the shipping fee, a plate of a set, a sum that is neither what was paid nor what
 the items come to), the ticket goes to a person. A refund of a part is still the order's one refund.
-A cancellation is always of the whole order.
+A cancellation is always of the whole order, and code reads in the same way whether the ticket asks
+for that: a request to cancel a part of an order, or one that code can't read as the whole of it, goes
+to a person.
 
 ## Scoring a model
 

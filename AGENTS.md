@@ -55,6 +55,9 @@ Chosen while building, and not yet confirmed by the owner:
 - **A refund is for what the ticket asks**, which code reads from the items and counts it names, in
   English and Spanish. An order of several items needs them named, or a request for the order as a
   whole. What code can't tell goes to a person. A refund of a part is the order's one refund.
+- **A cancellation is of the whole order only.** Code reads that the ticket asks for that, as it reads a
+  refund's items. A request to cancel a part, or one that code can't tell, goes to a person; so does one
+  for several items that isn't in English or Spanish.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.

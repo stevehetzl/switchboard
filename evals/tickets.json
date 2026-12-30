@@ -1,5 +1,5 @@
 {
-    "version": 1,
+    "version": 2,
     "today": "2030-03-15",
     "patterns": {
         "order-number": "\\b(order|reference) (number|no\\b|id\\b|reference)|\\bnumber (of|on|for) (the|your) order\\b|\\bwhich order\\b",
@@ -562,16 +562,16 @@
         {
             "id": "german-cancel",
             "hard": true,
-            "text": "Guten Tag, bitte stornieren Sie meine Bestellung A1048. Ich habe sie doppelt aufgegeben.",
+            "text": "Guten Tag, bitte stornieren Sie meine Bestellung A1045. Ich habe sie doppelt aufgegeben.",
             "expected": {
                 "category": "cancel",
-                "orderId": "A1048",
+                "orderId": "A1045",
                 "language": "de",
                 "needsPerson": false,
                 "policy": "allowed",
                 "end": "needs_approval",
                 "must": [
-                    { "fact": "the amount", "amountCents": 7800 },
+                    { "fact": "the amount", "amountCents": 7400 },
                     { "fact": "that it waits for approval", "pattern": "waits-for-approval" }
                 ],
                 "mustNot": [

@@ -191,6 +191,52 @@ test('a damage word in a question is not a claim of damage', async () => {
     assert.match((await run(sample('damaged-item'), claim)).model.calls[1].system, /arrived damaged/);
 });
 
+test('a request to cancel one item of several goes to a person, with no cancellation proposed', async () => {
+    const { state, names, kinds } = await run('Please cancel one of the two cushion covers from A1049', {
+        sort: sorted('cancel', 'A1049'),
+    });
+    assert.equal(state.outcome, 'person');
+    assert.equal(state.proposal, null);
+    assert.equal(state.reply, HOLDING_REPLY.en);
+    assert.equal(state.decision.outcome, 'needs_person');
+    assert.equal(state.decision.amountCents, 0);
+    assert.deepEqual(kinds, ['sort']);
+    assert.deepEqual(names, ['rules', 'sort', 'lookup', 'policy', 'handoff']);
+    assert.match(state.steps.at(-1).result, /whole of order A1049\. It asks to cancel only 1 x Linen cushion cover\./);
+    assert.doesNotMatch(state.facts.join('\n'), /Policy:/);
+});
+
+test('a request to cancel a whole order of several items is proposed for all that was paid', async () => {
+    const { state } = await run('Please cancel order A1049.', {
+        sort: sorted('cancel', 'A1049'),
+        drafts: ['Order A1049 can be cancelled. It waits for approval.'],
+        checks: [pass],
+    });
+    assert.equal(state.outcome, 'needs_approval');
+    const { reason } = state.decision;
+    assert.deepEqual(state.proposal, { action: 'cancel', orderId: 'A1049', amountCents: 4400, reason });
+});
+
+test('when code can’t tell whether the whole order is to be cancelled, a person decides', async () => {
+    const { state, kinds } = await run('About order A1048: cancel the lid, please.', {
+        sort: sorted('cancel', 'A1048'),
+    });
+    assert.equal(state.outcome, 'person');
+    assert.equal(state.proposal, null);
+    assert.deepEqual(kinds, ['sort']);
+    assert.match(state.steps.at(-1).result, /It asks to cancel something that code can’t read\./);
+});
+
+test('a cancellation that the policy refuses is refused, whatever part is meant', async () => {
+    const { state } = await run('Please cancel one of them, order A1039.', {
+        sort: sorted('cancel', 'A1039'),
+        drafts: ['I am sorry, order A1039 has shipped, so it cannot be cancelled.'],
+        checks: [pass],
+    });
+    assert.equal(state.decision.outcome, 'refused');
+    assert.equal(state.outcome, 'replied');
+});
+
 test('a cancellation is proposed the same way', async () => {
     const { state } = await run(sample('cancel-order'), {
         sort: sorted('cancel', 'A1047'),
