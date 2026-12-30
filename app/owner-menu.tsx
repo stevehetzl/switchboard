@@ -10,21 +10,19 @@ export default async function OwnerMenu() {
     const config = readAuthConfig(process.env);
     if (!config) return null;
     const owner = readSession(session, config);
+    // Not `Link`, which would fetch the route ahead of time
+    if (!owner) return <a href="/auth/github">Owner sign-in</a>;
     return (
-        <nav aria-label="Owner">
-            {owner ? (
-                <>
-                    <Link href="/tickets">All tickets</Link>
-                    <span className="muted">Signed in as {owner.login}</span>
-                    {/* A plain form, as signing out is a POST */}
-                    <form method="post" action="/auth/signout">
-                        <button type="submit">Sign out</button>
-                    </form>
-                </>
-            ) : (
-                // Not `Link`, which would fetch the route ahead of time
-                <a href="/auth/github">Owner sign-in</a>
-            )}
-        </nav>
+        <>
+            <Link href="/tickets">All tickets</Link>
+            <span>
+                <span className="sr-only">Signed in as </span>
+                {owner.login}
+            </span>
+            {/* A plain form, as signing out is a POST */}
+            <form method="post" action="/auth/signout">
+                <button type="submit">Sign out</button>
+            </form>
+        </>
     );
 }

@@ -28,12 +28,14 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
     const { found, problem } = await read(jar.get(VISITOR_COOKIE)?.value, id, jar.get(SESSION_COOKIE)?.value);
     if (!problem && !found) notFound();
     return (
-        <main>
-            <p>
+        <main className="wrap">
+            <p className="back">
                 <Link href="/">Send another ticket</Link>
             </p>
-            <h1>{found && !found.own ? 'Ticket' : 'Your ticket'}</h1>
-            {found ? <TicketProgress id={id} initial={found.view} /> : <p className="warning">{problem}</p>}
+            <div className="intro">
+                <h1>{found && !found.own ? 'Ticket' : 'Your ticket'}</h1>
+            </div>
+            {found ? <TicketProgress id={id} initial={found.view} /> : <p className="message warning">{problem}</p>}
         </main>
     );
 }

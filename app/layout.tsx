@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import site from '@/site.json';
 import './globals.css';
-import OwnerMenu from './owner-menu';
+import Masthead from './masthead';
 
 export const metadata: Metadata = {
-    title: { default: site.name, template: `%s · ${site.name}` },
+    title: { default: site.title, template: `%s · ${site.title}` },
     description: site.description
 };
 
@@ -13,8 +13,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     return (
         <html lang="en">
             <body>
-                <OwnerMenu />
+                <Masthead />
                 {children}
+                <footer>
+                    <div className="wrap">
+                        <p>
+                            Built by <a href="https://stevehetzel.com">Steve Hetzel</a>.
+                        </p>
+                    </div>
+                </footer>
             </body>
         </html>
     );

@@ -44,12 +44,11 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     if (!session || !readSession(session, readAuthConfig(process.env))) notFound();
     const { listed, problem } = await read(session, Number((await searchParams).page ?? 1));
     return (
-        <main>
-            <p>
-                <Link href="/">Send a ticket</Link>
-            </p>
-            <h1>All tickets</h1>
-            {problem && <p className="warning">{problem}</p>}
+        <main className="wrap">
+            <div className="intro">
+                <h1>All tickets</h1>
+            </div>
+            {problem && <p className="message warning">{problem}</p>}
             {listed && (
                 <>
                     {listed.tickets.length === 0 && <p className="muted">There are no tickets here.</p>}

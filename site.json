@@ -1,4 +1,5 @@
 {
   "name": "switchboard",
+  "title": "Switchboard",
   "description": "A LangGraph support agent for a made-up shop that runs in the cloud or on a Mac mini at the flip of a switch"
 }

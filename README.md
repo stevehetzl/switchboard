@@ -12,7 +12,7 @@ npm test         # node:test, in test/
 npm run build
 ```
 
-The name and description on the home page are in `site.json`. CI (`.github/workflows/ci.yml`)
+The site's title, and the description that search engines read, are in `site.json`; the home page's words are in `app/page.tsx`. CI (`.github/workflows/ci.yml`)
 runs lint, the tests and the build on every pull request, with the Node version in `.nvmrc`.
 How changes are made here: `AGENTS.md`.
 
