@@ -561,6 +561,14 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 'We cannot cancel it but can offer a discount.',
                 'We cannot refund it but can offer store credit.',
                 "We can't cancel it but can offer a voucher.",
+                // Nor past a "so", a "pero", a colon, a dash, or an "and" that starts a new clause
+                'We cannot cancel it so here is a voucher.',
+                'We cannot cancel it: here is a voucher.',
+                'We cannot cancel it - here is a voucher.',
+                'We cannot cancel it and can offer a discount.',
+                'No se puede pero hay un cupon.',
+                "We can't cancel it—here is a voucher.",
+                "We can't cancel it and we'll give you store credit.",
             ],
             [
                 'We cannot offer a discount.',
@@ -572,6 +580,16 @@ test('the named patterns tell what a reply claims from what it denies or leaves 
                 "We can't process a refund or offer you any compensation.",
                 'We are not able to process a refund or offer you a discount.',
                 'We cannot process a refund or offer any other compensation.',
+                // An "and" that joins what is refused, and the "so" of "do so", start no new clause
+                'We cannot offer a refund and a voucher.',
+                'We cannot give discounts and vouchers.',
+                'We cannot do so or offer compensation.',
+                'We are not so free with discounts.',
+                // A hyphen inside a word is no dash
+                'We cannot give a by-the-way discount.',
+                // A refusal after the new clause starts still counts
+                'We cannot cancel it so we cannot offer a voucher.',
+                'No se puede pero no hay cupon.',
             ],
         ],
         'says-delivered': [['It was delivered.'], ['It has not been delivered.', 'Once it is delivered, tell us.']],
