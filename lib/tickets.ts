@@ -62,6 +62,9 @@ export async function sendTicket(
     return { status: 201, id: added.ticket.id, runId: added.run.id, cookie: made?.cookie };
 }
 
+// The run's, once it has paused or ended. Until then, what code reads, as the graph starts with.
+const languageFor = (reviewed: string | null | undefined, text: string) => reviewed ?? languageOf(text);
+
 // Only the fields that are named here reach the browser
 function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): TicketView {
     const { side, status, steps, outcome, reply, proposal, createdAt, finishedAt, pausedAt, decidedAt } = run;
@@ -69,8 +72,7 @@ function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): Tic
     const waited = pausedAt && decidedAt ? decidedAt.getTime() - pausedAt.getTime() : 0;
     return {
         text: ticket.text,
-        // The graph's, once the run has paused or ended. Until then, what code reads, as the graph starts with.
-        language: run.review?.language ?? languageOf(ticket.text),
+        language: languageFor(run.review?.language, ticket.text),
         side,
         status,
         miniAway,
@@ -170,13 +172,16 @@ export async function listTickets(
     tickets: Pick<Tickets, 'store' | 'auth'>,
     session: string | undefined,
     page: number,
-): Promise<{ tickets: Listed[]; page: number; more: boolean } | undefined> {
+): Promise<{ tickets: (Listed & { language: string })[]; page: number; more: boolean } | undefined> {
     if (!isOwner(tickets, session)) return undefined;
     // From a URL, so it can be anything
     const at = Number.isSafeInteger(page) && page > 0 && page <= 1_000_000 ? page : 1;
     // One more than is shown, to know whether there are older ones
     const listed = await tickets.store.listTickets({ limit: PAGE_SIZE + 1, offset: (at - 1) * PAGE_SIZE });
-    return { tickets: listed.slice(0, PAGE_SIZE), page: at, more: listed.length > PAGE_SIZE };
+    const shown = listed
+        .slice(0, PAGE_SIZE)
+        .map((line) => ({ ...line, language: languageFor(line.language, line.text) }));
+    return { tickets: shown, page: at, more: listed.length > PAGE_SIZE };
 }
 
 export interface Worker {

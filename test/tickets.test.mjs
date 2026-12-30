@@ -243,6 +243,17 @@ test('the owner sees every ticket', async () => {
     assert.equal(listed.more, false);
 });
 
+test("each line of the list has the ticket's language, as the ticket page takes it", async () => {
+    const { tickets, send } = owned();
+    const sent = await send({ text: '¿Dónde está mi pedido?' });
+    await send({ address: '192.0.2.2', text: 'Where is order A1036?' });
+    const languages = async () => (await listTickets(tickets, session(), 1)).tickets.map(({ language }) => language);
+    assert.deepEqual(await languages(), ['en', 'es']);
+    // The sort's answer here is English, to tell the run's language from what code reads in the text
+    await pickUp(worker(tickets), sent.runId);
+    assert.deepEqual(await languages(), ['en', 'en']);
+});
+
 test('the list comes in pages, and a page number that makes no sense is the first', async () => {
     const { tickets, send } = owned();
     for (let i = 0; i < PAGE_SIZE + 1; i++) await send({ session: session() });
