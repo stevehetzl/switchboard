@@ -148,7 +148,7 @@ const PLAIN_WORDS = [
     "i|i'(d|m|ve|ll)|me|my|we|us|our|it|it's|this|that|the|a|an|and|or|but|so|because|as|if|all|any",
     "of|on|in|at|to|for|from|with|by|not|no|do|does|did|is|are|was|were|am|be|been|home",
     "have|has|had|can|could|would|will|like|get|let|know|how|there|then|them|anymore|also|actually",
-    "(do|does|did|is|are|was|were|has|have|had|ca|could|would|wo)n't|cannot|these|those",
+    "(do|does|did|is|are|was|were|has|have|had|ca|could|would|wo)n't|cannot|these|those|both|two",
     // Spanish
     '(cancel|anul)\\w*|pedido|pedi(do)?|compre|comprado|hice|hecho|puse|acabo|hacer|numero|dinero',
     'reembols\\w*|devol\\w*|devuel\\w*|completo|total|todo',
@@ -157,7 +157,7 @@ const PLAIN_WORDS = [
     'favor|disculpen|siento|muy|mal',
     'hoy|ayer|anoche|manana|tarde|ahora|ya|antes|hace|todavia|aun|enviado|posible|pronto|cuanto',
     'quiero|queria|quisiera|necesito|puedo|puede[n]?|he|hemos|ha|es|esta|este|yo|nos|mi|mis',
-    'el|la|las|lo|los|un|una|y|o|pero|porque|que|como|si|de|del|en|con|por|para|al|se',
+    'ambos|ambas|dos|el|la|las|lo|los|un|una|y|o|pero|porque|que|como|si|de|del|en|con|por|para|al|se',
 ].join('|');
 const PLAIN_WORD = new RegExp(`^(${PLAIN_WORDS})$`);
 const isPlain = (text: string) => (text.match(/[\p{L}\d']+/gu) ?? []).every((word) => PLAIN_WORD.test(word));
