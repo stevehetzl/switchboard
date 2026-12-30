@@ -326,6 +326,45 @@ test('a second item that code doesn’t know is not dropped', async () => {
     ]);
 });
 
+test('a thing added with "with" that code doesn’t know is not dropped', async () => {
+    await unclear('A1022', [
+        'Please refund the mug with the lid, A1022',
+        'Please refund the mug with its lid from A1022.',
+        'Please refund the mug with lid, A1022.',
+        'Please refund the mug, with the lid, A1022.',
+        'Please refund the mug (with the lid), A1022.',
+        'Please refund the mug from A1022 with the glass lid.',
+        'Please refund the mug I ordered with the lid. A1022',
+        'Please refund the mug that came with a wooden lid. A1022',
+        'I got the mug with the lid. Please refund the mug, A1022.',
+        'Please refund the mug with a crack and the lid, A1022.',
+        'Please refund the mug with the lid because it is cracked, A1022.',
+        'Please refund the mug with the shipping, A1022.',
+        'Please refund the mug. With the lid, A1022.',
+        'Quiero el reembolso de la taza con la tapa, pedido A1022.',
+        'Quiero el reembolso de la taza del pedido A1022 con su tapa.',
+    ]);
+    await unclear('A1042', ['Please refund one mug with the lid from A1042.']);
+});
+
+test('a description of the item after "with" adds nothing to it', async () => {
+    const mug = '1 x Stoneware mug';
+    await expect('A1022', [
+        ['Please refund the mug with a crack, A1022', 1400, mug],
+        ['Please refund the mug with the chipped handle, A1022.', 1400, mug],
+        ['Please refund the mug with the handle broken off, A1022.', 1400, mug],
+        ['Please refund the mug with no handle, A1022.', 1400, mug],
+        ['Please refund the mug with a big scratch down the side, A1022.', 1400, mug],
+        ['Please refund the mug from A1022. It arrived with a chip in the rim.', 1400, mug],
+        ['Please refund the mug from A1022, it came with lots of cracks.', 1400, mug],
+        ['Please refund the mug from A1022 to the card I paid with.', 1400, mug],
+        ['Please refund the mug from A1022 to my account, with thanks.', 1400, mug],
+        ['Please refund the mug to the account I paid with my credit card, A1022.', 1400, mug],
+        ['Quiero el reembolso de la taza con una grieta, pedido A1022.', 1400, mug],
+        ['Quiero el reembolso de la taza con el asa rota, pedido A1022.', 1400, mug],
+    ]);
+});
+
 // A1049: 2 cushion covers at $22. A1048: a bowl at $36 and a teapot at $42. A1047: a bookcase at $159.
 async function cancels(orderId, whole, tickets, language = 'en') {
     const order = await shop.findOrder(orderId);

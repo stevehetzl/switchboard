@@ -338,21 +338,54 @@ const JOINS =
 const SKIPPED = `${BEFORE_A_THING}|for|of|on|de|del|por|para`;
 // What follows a join, up to the first word that says what is added, which is captured
 const ADDED_WORD = `(${JOINS}| ?;| (${SKIPPED})(?![\\w']))*` + ` ?(?!(${SKIPPED})(?![\\w']))([\\p{L}'-]+)`;
-// A join right after an item, or after the order that it is from
-const ADDED = new RegExp(
+// An item, with what may follow it before the next thing: the order that it is from, and "please"
+const AFTER_ITEM =
     '\\|( please| por favor)?' +
-        '( (from|on|in|of|de|del|en)( (my|the|this|that|our|el|mi|este))?( (order|pedido))?( (number|numero|no\\.?))?)?' +
-        '( ?,? ?orderid\\b)?( please| por favor)?' +
-        `(${JOINS}| ?;)${ADDED_WORD}`,
-    'gu',
-);
+    '( (from|on|in|of|de|del|en)( (my|the|this|that|our|el|mi|este))?( (order|pedido))?( (number|numero|no\\.?))?)?' +
+    '( ?,? ?orderid\\b)?( please| por favor)?';
+// A join right after an item, or after the order that it is from
+const ADDED = new RegExp(`${AFTER_ITEM}(${JOINS}| ?;)${ADDED_WORD}`, 'gu');
 // A join anywhere further on. Not ";", which may stand for how long ago.
 const ADDED_LATER = new RegExp(`(${JOINS})${ADDED_WORD}`, 'gu');
-const NEXT_SENTENCE = new RegExp(`(?<=[.!?]) (?!(?:${BRACKET})?${GOES_FURTHER}(?![\\w'])|orderid\\b)`);
+// "With the lid." goes on with the one before it too, but "With kind regards" does not
+const WITH_A_THING = '(?:with|con) (?:the|its|a|an|el|la|su|un|una)';
+const NEXT_SENTENCE = new RegExp(
+    `(?<=[.!?]) (?!(?:${BRACKET})?(?:${GOES_FURTHER}|${WITH_A_THING})(?![\\w'])|orderid\\b)`,
+);
+// "With" and "con" add a thing, as in "the mug with the lid", and also describe the item, as in "the mug
+// with a crack". What follows one, to the end of its clause, is captured.
+const WITH = `(?: ?,)?(?: ?${BRACKET})? ?(?<![\\p{L}'-])(?:with|con)(?![\\p{L}'-])`;
+const ENDS_CLAUSE =
+    'and|plus|or|but|because|since|as|that|which|who|so|if|when|for|from|in|on|at|to|please|thanks|thank|y|e|o|pero|porque|que|para|por|en|de|del|gracias';
+const WITH_PHRASE = `${WITH}((?: (?!(?:${ENDS_CLAUSE})(?![\\p{L}'-]))[\\p{L}'-]+)*)`;
+const WITH_AFTER_ITEM = new RegExp(`${AFTER_ITEM}${WITH_PHRASE}`, 'gu');
+const WITH_LATER = new RegExp(WITH_PHRASE, 'gu');
+// A word for damage or for what is wrong, as in "with the chipped handle", or for what the customer paid
+// with, makes what follows "with" no added thing. No word for a thing that could be added belongs here.
+const DESCRIPTION = new RegExp(
+    '^(' +
+        [
+            'cracks?|chips?|scratch(es)?|dents?|holes?|stains?|marks?|damage|defects?|flaws?|faults?|problems?|issues?|quality',
+            'chipped|cracked|broken|damaged|scratched|dented|stained|torn|bent|crushed|snapped|shattered|smashed|loose|crooked|faulty|defective|missing',
+            'grietas?|rajas?|rajaduras?|fisuras?|mellas?|golpes?|aranazos?|rasgunos?|rayon(es)?|abolladuras?|agujeros?',
+            'manchas?|danos?|defectos?|desperfectos?|roturas?|fallos?|problemas?|calidad',
+            '(rot|rajad|astillad|agrietad|desportillad|mellad|danad|rayad|manchad|abollad|torcid|suelt|defectuos)[oa]s?',
+            'card|paypal|visa|mastercard|cash|tarjeta|efectivo',
+        ].join('|') +
+        ')$',
+);
 // Words that are not plain ones, but go on with the sentence and name no thing
 const GOES_ON = /^(they|he|she|which|that's|there's|return(ing)?|give|issue|email|reply|contact|tell|estan|llego|llegaron)$/;
 // Plain words in a cancellation that, added to an item, ask for money that is not for it
 const FEE = /^(shipping|delivery|postage|envio)$/;
+
+// Whether what follows "with" adds no thing: it describes the item, says what the item has none of, or
+// has only plain words, as in "with thanks"
+function addsNothing(phrase: string): boolean {
+    const words = phrase.match(/[\p{L}'-]+/gu) ?? [];
+    if (words.some((word) => FEE.test(word))) return false;
+    return words[0] === 'no' || words.some((word) => DESCRIPTION.test(word)) || isPlain(phrase);
+}
 
 // Whether something that code doesn't know is added to an item: right after one, or further on in a
 // sentence that asks for it, as in "refund the mug I ordered and the lid". The order's items are each
@@ -360,14 +393,18 @@ const FEE = /^(shipping|delivery|postage|envio)$/;
 function addsUnknown(rest: string, order: Order, request: RegExp): boolean {
     // The words of an item's name are part of it: "and the narrow oak bookcase"
     const marked = bare(rest).replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
-    const later = marked
+    const asking = marked
         .split(NEXT_SENTENCE)
         .filter((sentence) => sentence.includes('|') && request.test(sentence))
-        .flatMap((sentence) => [...sentence.slice(sentence.indexOf('|')).matchAll(ADDED_LATER)]);
-    return [...marked.matchAll(ADDED), ...later].some((found) => {
-        const word = found.at(-1)!;
-        return FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word));
-    });
+        .map((sentence) => sentence.slice(sentence.indexOf('|')));
+    const found = (right: RegExp, later: RegExp) =>
+        [...marked.matchAll(right), ...asking.flatMap((sentence) => [...sentence.matchAll(later)])].map(
+            (match) => match.at(-1)!,
+        );
+    return (
+        found(ADDED, ADDED_LATER).some((word) => FEE.test(word) || (!isPlain(word) && !GOES_ON.test(word))) ||
+        found(WITH_AFTER_ITEM, WITH_LATER).some((phrase) => !addsNothing(phrase))
+    );
 }
 
 // The words for the order's items where the ticket has them, each with what is said of how many
