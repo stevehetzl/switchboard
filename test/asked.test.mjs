@@ -440,6 +440,9 @@ test('a cancellation that may mean a thing that code doesn’t know is not of th
         'The lid. Cancel order A1048 please.',
         'About the lid. I want to cancel my order A1048.',
         'For the lid, please cancel order A1048.',
+        // A request that only points, with the order named further on
+        'About order A1048: the lid. Please cancel it. Please confirm the cancellation of the order.',
+        'About order A1048: the lid. Please cancel it. Let me know when you cancel the order.',
         // Words for all of it that are said of something else
         'About order A1048: the lid. Please cancel it. Thanks for everything.',
         'About order A1048: the lid. Please cancel it. The whole thing has been a pain.',
@@ -478,6 +481,7 @@ test('a cancellation that may mean a thing that code doesn’t know is not of th
         'Please cancel order A1049 as soon as possible.',
         'Good morning, please cancel order A1049.',
         'Please cancel both. A1049',
+        'I placed order A1049 today. Please cancel it. Please confirm the cancellation of the order.',
         'Please cancel both of them. A1049',
         'Please cancel order A1049, both of them.',
         'Please cancel order A1049. Thank you very much.',
