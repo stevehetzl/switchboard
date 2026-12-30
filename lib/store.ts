@@ -8,7 +8,7 @@ import { transaction } from './db.ts';
 import type { Database, Queryable } from './db.ts';
 import { HOLDING_REPLY } from './graph/index.ts';
 import type { Approval, Outcome, Proposal, Step } from './graph/index.ts';
-import { languageOf } from './graph/rules.ts';
+import { readTicket } from './graph/rules.ts';
 import type { Side } from './model.ts';
 import { readCheckIn } from './switch.ts';
 import type { CheckIn } from './switch.ts';
@@ -314,7 +314,7 @@ export function createStore(db: Database) {
             `Gave up after ${MAX_CLAIMS} tries that did not finish. A person handles this.` +
             (changed ? ' The approved change to the order was made.' : '');
         const step: Step = { name: 'handoff', result: reason, at: new Date().toISOString(), ms: 0, call: null };
-        const language = review?.language ?? languageOf(text);
+        const language = review?.language ?? readTicket(text).language;
         const reply = language === 'es' ? HOLDING_REPLY.es : HOLDING_REPLY.en;
         // A try that stopped partway may have asked a model and saved nothing of it, so what was used is
         // not known. After a decision no model is asked, and the saved totals stand.

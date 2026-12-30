@@ -17,7 +17,7 @@ import { lookUp, policyFact } from './facts.ts';
 import type { Category } from './facts.ts';
 import { CATEGORIES, CHECK_SCHEMA, SORT_SCHEMA, checkMessages, draftMessages, sortMessages } from './prompts.ts';
 import { approvedReply, declinedReply, doneLine, notAllowedReply, personReply } from './replies.ts';
-import { claimsDamage, findDanger, findOrderChange, languageOf, orderIdIn } from './rules.ts';
+import { claimsDamage, languageOf, orderIdIn, readTicket } from './rules.ts';
 
 export const DRAFTS = 2;
 
@@ -167,19 +167,18 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
 
     function rules({ ticket }: TicketState) {
         const step = timer('rules');
-        const alarm = findDanger(ticket);
+        const { alarm, asked, language } = readTicket(ticket);
         if (alarm) {
             const personReason = `Danger word "${alarm.word}" (${alarm.danger}): a person handles this.`;
-            return { language: alarm.language, personReason, steps: step(personReason) };
+            return { language, personReason, steps: step(personReason) };
         }
-        const asked = findOrderChange(ticket);
         if (asked) {
             const what = asked.change === 'address' ? 'the address' : 'the items';
             const personReason = `Asks to change ${what} ("${asked.words}"): a person handles this.`;
-            return { language: asked.language, personReason, steps: step(personReason) };
+            return { language, personReason, steps: step(personReason) };
         }
         // The sort says the language; until then, and if it fails, it is what code reads
-        return { language: languageOf(ticket), steps: step('No danger words or order changes') };
+        return { language, steps: step('No danger words or order changes') };
     }
 
     async function sort({ ticket }: TicketState) {

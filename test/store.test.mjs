@@ -186,6 +186,17 @@ test("a run that is given up answers in the ticket's language", async () => {
     assert.equal((await store.findRun(run.id)).reply, HOLDING_REPLY.es);
 });
 
+test('a short Spanish danger ticket gets the Spanish reply when its run is given up', async () => {
+    const db = fakeStoreDatabase();
+    const store = createStore(db);
+    const ticket = await store.createTicket({ text: 'Me quemé.', visitorId: 'v' });
+    const run = await store.createRun(ticket.id, { side: 'cloud', model: 'm' });
+    for (let i = 0; i < MAX_CLAIMS; i++) await fail(db, store);
+    assert.equal(await claim(store, 'a'), undefined);
+    const done = await store.findRun(run.id);
+    assert.deepEqual([done.reply, done.review.language], [HOLDING_REPLY.es, 'es']);
+});
+
 test('an id that is not one is not found, without asking the database', async () => {
     const { db, store } = await setup();
     const before = db.log.length;

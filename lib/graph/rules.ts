@@ -259,6 +259,14 @@ export function findDanger(ticket: string): Alarm | null {
     return null;
 }
 
+// All that the graph's rules step reads in a ticket. Its language is read this way also where no run has
+// one yet, so that a short ticket such as "Me quemé." is Spanish everywhere.
+export function readTicket(ticket: string): { alarm: Alarm | null; asked: ChangeRequest | null; language: 'en' | 'es' } {
+    const alarm = findDanger(ticket);
+    const asked = alarm ? null : findOrderChange(ticket);
+    return { alarm, asked, language: (alarm ?? asked)?.language ?? languageOf(ticket) };
+}
+
 export function claimsDamage(ticket: string): boolean {
     const text = folded(ticket).replace(DENIED, '-');
     return [...text.matchAll(new RegExp(`\\b(${DAMAGE})\\b`, 'g'))].some(({ 0: word, index }) => {
