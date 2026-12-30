@@ -28,8 +28,7 @@ Decided by the owner:
 - **Money or a change to an order pauses for approval.** Visitors approve or decline on their own tickets;
   the owner can act on any. There are no accounts for visitors.
 - **Code writes in English and Spanish only**: the holding reply and the replies after a decision. A
-  ticket in any other language gets them in English, and no language is added. Not yet so everywhere:
-  where code has to read the language itself, it can take another one for Spanish (#61).
+  ticket in any other language gets them in English, and no language is added.
 - **A visitor** is a random id in a signed cookie, and sees only the tickets sent with it. The limits
   are 1,000 characters a ticket, 10 tickets an hour from one address (kept only as a keyed hash) and
   100 in any 24 hours for the site.
@@ -44,6 +43,9 @@ Decided by the owner:
 Chosen while building, and not yet confirmed by the owner:
 
 - **The mini is online** when it checked in during the last 2 minutes.
+- **Code takes a ticket for Spanish** only with a sign that French, Portuguese and Italian don't have (a
+  word, a letter or an ending), or with a Spanish danger word or order change and nothing that reads as
+  another language. A ticket that could be either is answered in English, a short Spanish one among them.
 - **A day on the panel** starts at midnight UTC. The page doesn't say so.
 - **A run is given up** after 5 claims that didn't finish it: it ends as failed, with a reply that says
   a person will read the ticket. A pause for approval starts the count again, and a claim given back on

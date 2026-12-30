@@ -392,6 +392,19 @@ test('a language that the sort does not give as a code is read by code', async (
     assert.equal(state.reply, HOLDING_REPLY.es);
 });
 
+test('a French, a Portuguese and an Italian ticket get the holding reply in English when the sort fails', async () => {
+    const down = new ModelError('http', 'cloud', 'what the provider said', 503);
+    for (const ticket of [
+        'Bonjour, je voudrais un remboursement pour les deux tasses de la commande A1042.',
+        'Gostaria de um reembolso para o pedido A1042, por favor.',
+        'Vorrei un rimborso per la mia ordinazione A1042, per favore.',
+    ]) {
+        const { state, kinds } = await run(ticket, { sort: down });
+        assert.deepEqual(kinds, ['sort'], ticket);
+        assert.equal(state.reply, HOLDING_REPLY.en, ticket);
+    }
+});
+
 test('a short Spanish ticket with a danger word gets the Spanish holding reply', async () => {
     const { state, kinds } = await run('Me quemé.');
     assert.equal(state.reply, HOLDING_REPLY.es);
