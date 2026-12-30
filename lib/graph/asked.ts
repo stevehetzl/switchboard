@@ -105,7 +105,7 @@ const THE_ORDER =
 // The same in Spanish, where the verb may carry "me" or "nos"
 const ANULA = '(cancel|anul)(ar|a|e|en|o)(me|nos)?';
 const EL_PEDIDO = '( (mi|el|este|todo el|todo mi))?( ultimo)?( pedido( (numero|no\\.?))?( orderid)?| orderid)\\b';
-// Ways that say what is to be cancelled: the order, or everything
+// Ways that ask for the order to be cancelled, by name
 const CANCEL_BY_NAME = [
     // "cancel order A1049", "cancel my whole order", "cancellation of the order", "order A1049 cancelled"
     `\\b${CANCEL_VERB}${THE_ORDER}`,
@@ -113,10 +113,9 @@ const CANCEL_BY_NAME = [
     '\\border( orderid)?( to be)? cancell?ed\\b',
     `\\b${ANULA}${EL_PEDIDO}`,
     `\\b((quiero|solicito|pido) )?((la|una) )?(cancelacion|anulacion) (de|del)${EL_PEDIDO}`,
-    '\\b(whole|entire) (order|thing)\\b',
-    '\\beverything\\b',
-    '\\btodo el pedido\\b',
 ].join('|');
+// Words for all of it, which may also be said of something else: "thanks for everything"
+const ALL_OF_IT = ['\\b(whole|entire) (order|thing)\\b', '\\beverything\\b', '\\btodo el pedido\\b'].join('|');
 // Ways that only point at it: what "it" is, the rest of the ticket says
 const CANCEL_BY_PRONOUN = [
     // "cancel it", and "please cancel" where the sentence ends there
@@ -127,16 +126,17 @@ const CANCEL_BY_PRONOUN = [
     '\\ball of (it|them)\\b',
     '\\b(it|them) all\\b',
 ].join('|');
-const CANCEL_WHOLE = `${CANCEL_BY_NAME}|${CANCEL_BY_PRONOUN}`;
+const CANCEL_WHOLE = `${CANCEL_BY_NAME}|${ALL_OF_IT}|${CANCEL_BY_PRONOUN}`;
 
 // Words that name no part of an order, in English and Spanish. Where a ticket only says "it", any other
-// word may be what "it" is, as in "the lid. Please cancel it." A word that is missing here only costs a
-// person a look, so no word for what could be a part of a product belongs here.
+// word may be what "it" is, as in "the lid. Please cancel it.", and so may one that follows a request
+// by name, as in "cancel order A1048, the lid". A word that is missing here only costs a person a look,
+// so no word for what could be a part of a product belongs here.
 const PLAIN_WORDS = [
     // The request, and the order
     'cancel\\w*|call(ing)?|off|order(ed)?|orderid|number|placed|made|bought|got|refund|money|back|full',
-    'address|colou?r|size|mistake|accident|wrong|changed?|mind|plans?|decided|longer|need(ed)?|want(ed)?',
-    'send|sent|shipped|about',
+    'address|colou?r|size|mistake|accident|wrong|picked|changed?|mind|plans?|decided|longer|need(ed)?|want(ed)?',
+    'send|sent|shipped|about|everything|whole|entire|thing',
     // Politeness
     'hi|hello|hey|dear|please|thanks?|you|your|many|much|kind(ly)?|best|regards|cheers|sorry|ok|advance|confirm\\w*',
     // When
@@ -147,7 +147,8 @@ const PLAIN_WORDS = [
     "of|on|in|at|to|for|from|with|by|not|no|don't|didn't|do|does|did|is|are|was|wasn't|am|be|been",
     "have|has|had|can|could|would|will|won't|like|get|let|know|how|there|then|them|anymore|also|actually",
     // Spanish
-    '(cancel|anul)\\w*|pedido|pedi(do)?|compre|comprado|hice|hecho|puse|acabo|hacer|numero|reembolso|dinero',
+    '(cancel|anul)\\w*|pedido|pedi(do)?|compre|comprado|hice|hecho|puse|acabo|hacer|numero|dinero',
+    'reembols\\w*|devol\\w*|devuel\\w*|completo|total|todo',
     'direccion|color|equivoque|equivocad[oa]|equivocacion|error|cambie|cambiado|opinion|idea',
     'hola|buen[oa]s?|dias?|tardes?|noches?|saludos?|cordial(es)?|atentamente|gracias|much(as|isimas)|antemano',
     'favor|disculpen|siento|muy|mal',
@@ -279,22 +280,22 @@ function narrowsCancel(rest: string, order: Order): boolean {
     ).test(rest);
 }
 
+// The words of the sentence that comes next, whatever punctuation is before it
+const FOLLOWS = /^[^\p{L}\d|]*([^.!?]*)/u;
+
 // Whether a cancellation may mean a thing that code doesn't know. The order's items are each written
 // as "|" in `rest`.
 function mayMeanUnknown(rest: string, order: Order): boolean {
     // The words of an item's name are part of it: "the linen covers"
     const marked = rest.replace(new RegExp(`\\b((${describing(order)}) )+(?=\\|)`, 'g'), '');
 
-    // With the order named, only a thing set right after it can be what is meant: "cancel order A1048,
-    // the lid"
-    const named = [...marked.matchAll(new RegExp(`(${CANCEL_BY_NAME})( ?,? ?(please|por favor)\\b)*`, 'g'))];
-    const setAfter =
-        /^ ?([,:;.(]| -+| [–—]) ?(((the|my|this|that|a|an|el|la|los|las|mi|un|una) )?([\p{L}']+ ){0,2}[\p{L}']+)(?= ?[,.!?;()–—]| -|$| (please|por favor|thanks?|gracias|from|of|on|in|de|del)\b)/u;
+    // With the order named, only what follows the request can be what is meant: "cancel order A1048,
+    // the lid". That is read to the end of the sentence, or of the next one where the request ends its own.
+    const byName = `${CANCEL_BY_NAME}|\\b${CANCEL_VERB}( (the|my|this|that))? (everything|(whole|entire) (order|thing))\\b`;
+    const politely = '( ?,? ?(please|por favor|thanks|thank you|gracias)\\b)*';
+    const named = [...marked.matchAll(new RegExp(`(${byName})${politely}`, 'g'))];
     if (named.length) {
-        return named.some(({ 0: phrase, index }) => {
-            const found = setAfter.exec(marked.slice(index + phrase.length));
-            return found !== null && !isPlain(found[2]);
-        });
+        return named.some(({ 0: phrase, index }) => !isPlain(FOLLOWS.exec(marked.slice(index + phrase.length))![1]));
     }
 
     // The items themselves, right after the verb, say what is meant too: "cancel both covers"

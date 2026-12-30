@@ -429,6 +429,15 @@ test('a cancellation that may mean a thing that code doesn’t know is not of th
         'Cancel order A1048, lid.',
         'Cancel order A1048, the lid from it.',
         'Cancel order A1048, the lid - thanks.',
+        'Can you cancel order A1048? The lid.',
+        'Cancel order A1048! The lid.',
+        'Cancel order A1048 the lid.',
+        'Cancel order A1048, the lid with the knob.',
+        'Cancel order A1048, the small round glass lid.',
+        'Cancel order A1048, thanks. The lid.',
+        // Words for all of it that are said of something else
+        'About order A1048: the lid. Please cancel it. Thanks for everything.',
+        'About order A1048: the lid. Please cancel it. The whole thing has been a pain.',
     ]);
     await cancels(
         'A1048',
@@ -438,10 +447,13 @@ test('a cancellation that may mean a thing that code doesn’t know is not of th
             'Cancelen el pedido A1048, la tapa.',
             'Cancelen el pedido A1048, la tapa, por favor.',
             'Cancelen el pedido A1048, una tapa gracias.',
+            'La tapa del pedido A1048. Quiero cancelarlo. Gracias por todo el pedido.',
         ],
         'es',
     );
     await cancels('A1049', false, ['The zips on the linen cushion covers from A1049. Please cancel them all.']);
+    // What follows a request by name is read whatever it says, so this costs a person a look
+    await cancels('A1049', false, ['Cancel order A1049. The kitchen is not ready for new things.']);
     // A request by name, or in plain words, is still of the whole order
     await cancels('A1049', true, [
         'I placed order A1049 today. Please cancel it.',
@@ -450,7 +462,8 @@ test('a cancellation that may mean a thing that code doesn’t know is not of th
         'Please cancel order A1049, my mistake.',
         'I changed my mind about order A1049. Please cancel it.',
         'Order A1049 has not shipped yet. Can you cancel it?',
-        'Cancel order A1049. The kitchen is not ready for new things.',
+        'Cancel order A1049. I no longer need them.',
+        'Please cancel it, thanks for everything. A1049',
         'Please cancel order A1049, thanks.',
         'Please cancel order A1049, my mistake, thank you.',
         'Please cancel order A1049. Thanks in advance.',
