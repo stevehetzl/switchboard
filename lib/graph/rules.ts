@@ -22,8 +22,8 @@ const DANGER: [Danger, 'en' | 'es', RegExp][] = [
     ['fire', 'es', /\b(fuego|incendi\w+|en llamas|ard(e|en|er|ia|io|ieron|iendo|ido)|quem\w+|humo|chispas?|explot\w+|electrocut\w*|descargas? electricas?|cortocircuito)\b/],
     ['legal', 'en', /\b(lawyers?|attorneys?|solicitors?|lawsuit|legal|sue[ds]?|suing|court|small claims|police|trading standards)\b/],
     ['legal', 'es', /\b(abogad[oa]s?|demand(a\w*|o|en|emos)|denunci\w+|tribunal(es)?|juzgado|juicio|la corte|policia)\b/],
-    ['theft', 'en', /\b(steal(s|ing)?|stolen|stole|theft|thief|thieves|rob(s|bed|bing|bery)|fraud\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
-    ['theft', 'es', /\b(rob(o|a|an|ar|aron|ando|ad[oa]s?|arme|arnos)|ladron(es)?|fraude|fraudulent[oa]s?|estafa\w*|cargo no autorizado)\b/],
+    ['theft', 'en', /\b(steal(s|ing)?|stolen|stole|theft|thief|thieves|rob(s|bed|bing|bery)|fraud(?!(es?|ulent[oa]s?)\b)\w*|unauthori[sz]ed|chargeback|(didn't|did not|never) (make|made|authori[sz]ed?) (this|that) (purchase|order|payment|charge))\b/],
+    ['theft', 'es', /\b(rob(o|a|an|ar|aron|ando|ad[oa]s?|arme|arnos)|ladron(es)?|fraudes?|fraudulent[oa]s?|estafa\w*|cargo no autorizado)\b/],
 ];
 // Common words of each language. The language with more of them is the ticket's, so that a name or "LA"
 // doesn't make an English ticket Spanish. A word of the English danger list can't tell: "hospital" and
@@ -38,7 +38,7 @@ const SPANISH = /\b(el|la|los|las|un|una|unos|unas|es|fue|esta|nos|muy|pero|para
 // those alone don't make a ticket Spanish. It also needs signs that are Spanish rather than theirs, and
 // more of them than it has signs of those languages.
 const ONLY_SPANISH =
-    /\b(el|los|las|unos|unas|y|muy|pero|quiero|quisiera|necesito|tengo|tiene|tienen|puedo|puede|pueden|estoy|voy|fue|ha \w+[ai]do|han|hemos|hay|donde|cuando|quien|ahora|hoy|ayer|ayuda|hola|gracias|buenos|buenas|usted|ustedes|yo|llego|llega|llegado|llegaron|recibi|recibido|hijo|hija|dinero|lampara|taza|tazas|rota|roto|rotas|rotos|cambiar(l[oa]s?)?|cambien|cancelen|envien|mi (pedido|direccion|dinero)|su (pedido|reembolso)|\w+cion|\w+ciones)\b/g;
+    /\b(el|los|las|unos|unas|(?<!\b(il |n'))y(?! a (une|des)\b)|muy|pero|quiero|quisiera|necesito|tengo|tiene|tienen|puedo|puede|pueden|estoy|voy|fue|ha \w+[ai]do|han|hemos|hay|donde|cuando|quien|ahora|hoy|ayer|ayuda|hola|gracias|buenos|buenas|usted|ustedes|yo|llego|llega|llegado|llegaron|recibi|recibido|hijo|hija|dinero|lampara|taza|tazas|rota|roto|rotas|rotos|cambiar(l[oa]s?)?|cambien|cancelen|envien|del pedido|defectuos[oa]s?|mi (pedido|direccion|dinero)|su (pedido|reembolso)|\w+cion|\w+ciones)\b/g;
 // Letters and endings, read with their accents. Each counts once, however often it comes.
 const ONLY_SPANISH_WRITTEN = [
     /[¿¡ñ]/,
@@ -50,7 +50,7 @@ const ONLY_SPANISH_WRITTEN = [
 ];
 // Words of French, Portuguese, Italian and Catalan that are rare or not found in Spanish
 const OTHER =
-    /\b(je|j|bonjour|bonsoir|merci|est|pas|pour|avec|mon|ma|vous|nous|des|une|du|au|aux|ne|sont|suis|ai|il|elle|ils|ont|cette|voudrais|remboursement|rembourser|commande|lampe|tasse|tasses|feu|avocat|fuoco|preso|avvocato|advogado|um|uma|meu|meus|minha|minhas|voce|voces|obrigado|obrigada|ola|gostaria|quero|vou|nao|onde|ainda|chegou|ao|do|em|(?<!\.)com|isso|foi|estou|muito|dois|duas|nem|comprei|recebi|encomenda|gli|della|delle|dello|degli|nel|nella|sono|non|che|di|per|vorrei|ho|sto|mia|miei|mie|questo|questa|grazie|ciao|buongiorno|buonasera|ordine|ordinazione|rimborso|arrivato|arrivata|anche|tazza|tazze|lampada|rotta|amb|vull|meva|meves|comanda|plau)\b/g;
+    /\b(je|j|bonjour|bonsoir|merci|est|pas|pour|avec|mon|ma|vous|nous|des|une|du|au|aux|ne|sont|suis|ai|il|elle|ils|ont|cette|voudrais|remboursement|rembourser|commande|lampe|tasse|tasses|feu|avocat|fuoco|preso|avvocato|advogado|um|uma|meu|meus|minha|minhas|voce|voces|obrigado|obrigada|ola|gostaria|quero|vou|nao|onde|ainda|chegou|ao|do|em|(?<!\.)com|isso|foi|estou|muito|dois|duas|nem|comprei|recebi|encomenda|gli|della|delle|dello|degli|nel|nella|sono|non|che|di|per|vorrei|ho|sto|mia|miei|mie|questo|questa|grazie|ciao|buongiorno|buonasera|ordine|ordinazione|rimborso|arrivato|arrivata|anche|tazza|tazze|lampada|rotta|amb|vull|meva|meves|comanda|plau|els|aquest|aquesta|paquet|arribat|demano|devolucio)\b/g;
 // Letters that Spanish doesn't have, counted once in all
 const OTHER_WRITTEN = /[àâãçèêëìîïòôõùûœ]/;
 

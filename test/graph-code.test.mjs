@@ -90,6 +90,7 @@ test('a ticket in a language that shares words with Spanish is not read as Spani
         'Però la roba non è arrivata.',
         'Vull un reemborsament de la comanda A1042.',
         'Es ist kaputt.',
+        'El paquet no ha arribat. Demano la devolució.',
     ]) {
         assert.equal(languageOf(text), 'en', text);
     }
@@ -97,6 +98,9 @@ test('a ticket in a language that shares words with Spanish is not read as Spani
     for (const text of [
         'La sedia ha preso fuoco, un incendio.',
         "C'est une fraude.",
+        'Il y a eu un incendie.',
+        "Il n'y a pas eu d'incendie.",
+        'Y a une odeur, un incendie.',
         'Isso é fraude.',
         'Vou chamar a polícia.',
         'Voglio modificare il domicilio per la consegna.',
@@ -121,8 +125,20 @@ test('a Spanish ticket is read as Spanish, short or with a name or a word of ano
         'Hola, soy João y quiero un reembolso de mi pedido.',
         'Compré la taza "Pour Moi" y quiero devolverla, llegó rota.',
         'Mi correo es ana@example.com y quiero saber dónde está mi pedido.',
+        'Reembolso del pedido A1042, por favor.',
+        'Solicito un reembolso del pedido A1042.',
+        'Está defectuoso.',
     ]) {
         assert.equal(languageOf(text), 'es', text);
+    }
+    // "fraude" is a word of the Spanish list, though it starts like the English one
+    for (const text of ['Es un fraude.', 'Esto es un fraude.', 'Son fraudes.', 'Es un cargo fraudulento.']) {
+        const alarm = findDanger(text);
+        assert.equal(alarm?.danger, 'theft', text);
+        assert.equal(alarm?.language, 'es', text);
+    }
+    for (const text of ['Fraud!', 'These are frauds.', 'A fraudulent charge.', 'Electrocuted!']) {
+        assert.equal(findDanger(text)?.language, 'en', text);
     }
 });
 
