@@ -4,7 +4,7 @@ import { dollars } from '../policy.ts';
 import type { Ask, Decision } from '../policy.ts';
 import { dateDaysAgo } from '../shop.ts';
 import type { Clock, HelpPage, Order, Product, Shop } from '../shop.ts';
-import { writtenOrderIds } from './rules.ts';
+import { speaksOfAddress, writtenOrderIds } from './rules.ts';
 
 export type Category = 'shipping' | 'refund' | 'cancel' | 'account' | 'product_question' | 'other';
 
@@ -99,8 +99,13 @@ export async function lookUp(shop: Shop, clock: Clock, subject: Subject) {
     facts.push(...[...products.values()].map(productFact));
 
     const pages = new Map<string, HelpPage>();
+    // The address page's title has "delivery", so a search also finds it for a ticket that doesn't ask
+    // about the address. Left out, its place isn't given to the next page, which matches less well.
+    const address = speaksOfAddress(ticket);
     for (const words of [ticket, HELP_WORDS[category]]) {
-        for (const page of (await shop.findHelpPages(words)).slice(0, 2)) pages.set(page.id, page);
+        for (const page of (await shop.findHelpPages(words)).slice(0, 2)) {
+            if (page.id !== 'change-address' || address) pages.set(page.id, page);
+        }
     }
     facts.push(...[...pages.values()].map((p) => `Help page "${p.title}": ${p.body}`));
 
