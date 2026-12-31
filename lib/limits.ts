@@ -9,9 +9,17 @@ export const LIMIT_MESSAGES = {
     day: 'The demo has taken its 100 tickets of the last 24 hours. Please try again later.',
 };
 
+export const COMPARISON_MESSAGES = {
+    origin: 'This can only be sent from this site.',
+    owner: 'Only the owner can do this.',
+    change: 'Say whether to save the comparison or to take it down.',
+    none: 'There is no such comparison, or it is not one that can be saved.',
+};
+
 export const DECISION_MESSAGES = {
     origin: 'A decision can only be sent from this site.',
     ticket: 'There is no such ticket.',
+    side: 'Say which side the decision is for.',
     decision: 'Say whether to approve or to decline.',
     decided: 'This ticket was already decided.',
     nothing: 'Nothing on this ticket waits for approval.',

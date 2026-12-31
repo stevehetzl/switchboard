@@ -22,13 +22,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     try {
         const demo = openDemo();
         if (!demo) return refuse(503, NOT_SET_UP);
-        const body = (await request.json().catch(() => null)) as { decision?: unknown; reply?: unknown } | null;
+        const body = (await request.json().catch(() => null)) as {
+            decision?: unknown;
+            reply?: unknown;
+            side?: unknown;
+        } | null;
         const decided = await decideTicket(demo, {
             cookie: request.cookies.get(VISITOR_COOKIE)?.value,
             session: request.cookies.get(SESSION_COOKIE)?.value,
             id,
             decision: body?.decision,
             reply: body?.reply,
+            side: body?.side,
         });
         if (decided.status !== 202) return refuse(decided.status, decided.error);
         const { runId, side } = decided;

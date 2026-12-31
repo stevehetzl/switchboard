@@ -40,6 +40,9 @@ Decided by the owner:
 - **The switch's panel is public**, with each side's models, tickets and spend for the day, and the side
   that takes the next ticket. The owner clicks a side to switch to it. Everyone sees the same controls:
   for anyone but the owner they're disabled, and a tooltip says why.
+- **A comparison** is one ticket that the owner runs on both sides, with a run and a saved state for
+  each, and a pause for approval decided for each on its own. The owner can save it for visitors, who
+  then see it on `/comparisons`, and can take it down again. A visitor's ticket is never saved.
 - **Scorecards** go to agent-console (https://github.com/stevehetzl/agent-console), not to a page here.
 
 Chosen while building, and not yet confirmed by the owner:
@@ -75,6 +78,12 @@ Chosen while building, and not yet confirmed by the owner:
   in its request, or the items right after "cancel", and has such a word next to it: in the same
   sentence, in the one before, or in the one after where the request ends its own. The dots of an
   abbreviation such as "i.e." end no sentence.
+- **Run on both** is a button beside Send, which only the owner sees. It sends what is in the box as a
+  new ticket; a ticket that was already sent isn't run again.
+- **The runs of a comparison don't see each other's changes** to an order, so both can be approved for
+  the same one.
+- **A comparison can be saved at any point**, also while a run waits, and is shown as it then stands
+  and goes on.
 
 Not in the first version: real email or payments, visitor accounts, a third machine, fine-tuning, moving
 a ticket from one side to the other halfway, and a different model for each step.
@@ -123,7 +132,8 @@ The agents check their work with:
 - **A reply states only facts that were looked up.** When they don't answer the ticket, it says so or
   goes to a person.
 - **A step may run twice** (a resume, a lost lease): write every change so that a second run does nothing.
-- **A visitor sees and acts on only their own tickets**, checked on the server on every request.
+- **A visitor sees and acts on only their own tickets**, checked on the server on every request. A
+  saved comparison, which the owner wrote, is there for anyone to see, and only to see.
 - **Everything in the shop is made up.** No real people, addresses or companies.
 
 ## How work is tracked

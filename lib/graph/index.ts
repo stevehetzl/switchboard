@@ -48,7 +48,12 @@ export interface Step {
     ms: number;
     // The step's model call, if it made one. One that failed says what it used all the same.
     call: Call | null;
+    // What the sort read and what the policy decided, for a comparison of two runs
+    sorted?: Pick<Sorted, 'category' | 'orderId'>;
+    decided?: Pick<Decision, 'outcome' | 'amountCents'>;
 }
+
+type Settled = Pick<Step, 'sorted' | 'decided'>;
 
 export interface Sorted {
     category: Category;
@@ -147,12 +152,12 @@ function toSorted(ticket: string, answer: unknown): Sorted {
 export function createSupportGraph({ model, shop, clock, checkpointer, changes, uncounted }: GraphDependencies) {
     function timer(name: StepName) {
         const started = clock();
-        return (result: string, call: Call | null = null): Step[] => {
+        return (result: string, call: Call | null = null, settled: Settled = {}): Step[] => {
             // Removed also when there is no call, so that the step's next run keeps its numbers
             const lost = uncounted?.delete(name);
             const ms = clock().getTime() - started.getTime();
             const counted = lost && call ? notReported(call) : call;
-            return [{ name, result: oneLine(result), at: started.toISOString(), ms, call: counted }];
+            return [{ name, result: oneLine(result), at: started.toISOString(), ms, call: counted, ...settled }];
         };
     }
 
@@ -193,7 +198,7 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
                 sorted,
                 language,
                 personReason: needsPerson ? 'The sort says that a person is needed.' : null,
-                steps: step(summary, callOf(result)),
+                steps: step(summary, callOf(result), { sorted: { category, orderId } }),
             };
         } catch (error) {
             return failed(step, error);
@@ -220,7 +225,9 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
         const toPerson = (what: string, reason: string) => ({
             decision: { outcome: 'needs_person' as const, amountCents: 0, reason },
             personReason: reason,
-            steps: step(`${what} needs a person. ${reason}`),
+            steps: step(`${what} needs a person. ${reason}`, null, {
+                decided: { outcome: 'needs_person', amountCents: 0 },
+            }),
         });
         // A refusal holds for any part of an order, so only without one does it matter how much is asked
         if (ask.kind === 'refund' && decision.outcome !== 'refused') {
@@ -247,7 +254,7 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
             decision,
             facts: [...facts, ...partFacts, policyFact(kind, decision)],
             personReason: outcome === 'needs_person' ? reason : null,
-            steps: step(result),
+            steps: step(result, null, { decided: { outcome, amountCents } }),
         };
     }
 

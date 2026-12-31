@@ -17,7 +17,23 @@ export interface Ticket {
     visitorId: string;
     status: 'open' | 'closed';
     createdAt: Date;
+    // Run on both sides, by the owner
+    compared: boolean;
+    // Since when the comparison is saved for visitors. Null while it isn't.
+    savedAt: Date | null;
 }
+
+// A line of the public list of comparisons
+export interface SavedComparison {
+    id: string;
+    text: string;
+    createdAt: Date;
+    // A run's `review.language`, once one has paused or ended
+    language: string | null;
+}
+
+// Where one of a ticket's runs stands
+export type Standing = Pick<Run, 'side' | 'status' | 'outcome'>;
 
 export interface Run {
     id: string;
@@ -118,6 +134,8 @@ export interface Listed {
     outcome: Outcome | null;
     // The run's `review.language`, which it has once it has paused or ended
     language: string | null;
+    // Both runs of a ticket that ran on both sides, the cloud's first. Null for any other ticket.
+    both: Standing[] | null;
 }
 
 // How often a run is carried out before it is given up: the next claim ends it as failed. A pause starts
@@ -131,7 +149,8 @@ export class LeaseLost extends Error {
     }
 }
 
-const TICKET = 'id, text, visitor_id as "visitorId", status, created_at as "createdAt"';
+const TICKET = `id, text, visitor_id as "visitorId", status, created_at as "createdAt", compared,
+    saved_at as "savedAt"`;
 
 const RUN = `runs.id, runs.ticket_id as "ticketId", runs.side, runs.model, runs.status,
     runs.created_at as "createdAt", runs.started_at as "startedAt", runs.finished_at as "finishedAt",
@@ -166,7 +185,11 @@ const SENT = `select count(*)::int as "day",
 
 // Each ticket with its latest run, the newest ticket first
 const LIST = `select tickets.id, tickets.text, tickets.created_at as "createdAt",
-        latest.side, latest.status, latest.outcome, latest.review ->> 'language' as "language"
+        latest.side, latest.status, latest.outcome, latest.review ->> 'language' as "language",
+        case when tickets.compared then (
+            select jsonb_agg(jsonb_build_object('side', side, 'status', status, 'outcome', outcome) order by side)
+            from runs where ticket_id = tickets.id
+        ) end as "both"
     from tickets
     join lateral (
         select side, status, outcome, review from runs
@@ -175,12 +198,30 @@ const LIST = `select tickets.id, tickets.text, tickets.created_at as "createdAt"
     order by tickets.created_at desc, tickets.id desc
     limit $1 offset $2`;
 
-const CHANGES = `select action, order_id as "orderId", amount_cents as "amountCents", created_at as "at"
-    from order_changes where ticket_id = $1 order by created_at`;
+// Only a comparison that the owner wrote: a ticket with an address came from a visitor. A second save
+// keeps the first one's time.
+const SAVE = `update tickets set saved_at = case when $2::boolean then coalesce(saved_at, now()) end
+    where id = $1 and compared and address_key is null returning id`;
 
-// Nothing on a second time, nor when the ticket's order was changed by another run
-const CHANGE = `insert into order_changes (run_id, action, ticket_id, order_id, amount_cents)
-    select id, $2, ticket_id, $3, $4 from runs where id = $1
+const SAVED = `select id, text, created_at as "createdAt",
+        (select review ->> 'language' from runs where ticket_id = tickets.id and review is not null
+            order by side limit 1) as "language"
+    from tickets where compared and saved_at is not null
+    order by saved_at desc, id desc
+    limit $1 offset $2`;
+
+// What the changes of a run are kept under: its ticket, or itself when the ticket runs on both sides
+const SCOPE = 'case when tickets.compared then runs.id else tickets.id end';
+
+const CHANGES = `select action, order_id as "orderId", amount_cents as "amountCents", created_at as "at"
+    from order_changes where scope = (
+        select ${SCOPE} from runs join tickets on tickets.id = runs.ticket_id where runs.id = $1
+    ) order by created_at`;
+
+// Nothing on a second time, nor when the order was changed by another run of the same scope
+const CHANGE = `insert into order_changes (run_id, action, ticket_id, scope, order_id, amount_cents)
+    select runs.id, $2, tickets.id, ${SCOPE}, $3, $4
+    from runs join tickets on tickets.id = runs.ticket_id where runs.id = $1
     on conflict do nothing returning run_id`;
 
 const CHANGED = 'select run_id from order_changes where run_id = $1 and action = $2';
@@ -358,6 +399,46 @@ export function createStore(db: Database) {
             return transaction(db, (connection) => addSent(connection, sent, null));
         },
 
+        // The owner's ticket with a run for each side, each with a saved state of its own
+        async addComparison({
+            text,
+            visitorId,
+            models,
+        }: {
+            text: string;
+            visitorId: string;
+            models: Record<Side, string>;
+        }): Promise<{ ticket: Ticket; runs: Record<Side, Run> }> {
+            return transaction(db, async (connection) => {
+                const { rows: tickets } = await connection.query<Ticket>(
+                    `insert into tickets (text, visitor_id, compared) values ($1, $2, true) returning ${TICKET}`,
+                    [clean(text), visitorId],
+                );
+                const add = async (side: Side) => {
+                    const { rows } = await connection.query<Run>(
+                        `insert into runs (ticket_id, side, model) values ($1, $2, $3) returning ${RUN}`,
+                        [tickets[0].id, side, models[side]],
+                    );
+                    return rows[0];
+                };
+                // One after the other: a connection takes one statement at a time
+                const cloud = await add('cloud');
+                return { ticket: tickets[0], runs: { cloud, mini: await add('mini') } };
+            });
+        },
+
+        // Saves a comparison for visitors, or takes it down. False for any ticket that isn't a comparison
+        // the owner wrote.
+        async saveComparison(ticketId: string, saved: boolean): Promise<boolean> {
+            if (!UUID.test(ticketId)) return false;
+            return (await db.query(SAVE, [ticketId, saved])).rows.length > 0;
+        },
+
+        // The saved comparisons, the last saved first
+        async savedComparisons({ limit, offset }: { limit: number; offset: number }): Promise<SavedComparison[]> {
+            return (await db.query<SavedComparison>(SAVED, [limit, offset])).rows;
+        },
+
         // All tickets that have a run, for the owner
         async listTickets({ limit, offset }: { limit: number; offset: number }): Promise<Listed[]> {
             return (await db.query<Listed>(LIST, [limit, offset])).rows;
@@ -495,16 +576,16 @@ export function createStore(db: Database) {
             return rows.length > 0;
         },
 
-        // The approved changes that a ticket's lookups see
-        async ticketChanges(ticketId: string): Promise<Change[]> {
-            return (await db.query<Change>(CHANGES, [ticketId])).rows;
+        // The approved changes that a run's lookups see
+        async runChanges(runId: string): Promise<Change[]> {
+            return (await db.query<Change>(CHANGES, [runId])).rows;
         },
 
         async hasChange(runId: string, action: Action): Promise<boolean> {
             return (await db.query(CHANGED, [runId, action])).rows.length > 0;
         },
 
-        // Writes a run's change to an order, once. False when another run of the ticket changed the order.
+        // Writes a run's change to an order, once. False when another run of its scope changed the order.
         // Refused when the lease is lost.
         async makeChange(lease: Lease, { action, orderId, amountCents }: Omit<Change, 'at'>): Promise<boolean> {
             return transaction(db, async (connection) => {

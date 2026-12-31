@@ -41,15 +41,23 @@ export async function currentSwitch({ store, models }: Pick<Tickets, 'store' | '
     return { settings: readSettings(stored, models), clock: () => now };
 }
 
+// A ticket's text from a request, which can be anything, or why it is not taken
+export function writtenTicket(text: unknown): { written: string } | { status: 400; error: string } {
+    const written = typeof text === 'string' ? text.replaceAll('\0', '').trim() : '';
+    if (!written) return { status: 400, error: LIMIT_MESSAGES.empty };
+    if (written.length > LIMITS.characters) return { status: 400, error: LIMIT_MESSAGES.characters };
+    return { written };
+}
+
 // `cookie` is the visitor's and `session` the owner's
 export async function sendTicket(
     tickets: Tickets,
     { cookie, session, address, text }: { cookie?: string; session?: string; address: string; text: unknown },
 ): Promise<Sent> {
     const { store, secret } = tickets;
-    const written = typeof text === 'string' ? text.replaceAll('\0', '').trim() : '';
-    if (!written) return { status: 400, error: LIMIT_MESSAGES.empty };
-    if (written.length > LIMITS.characters) return { status: 400, error: LIMIT_MESSAGES.characters };
+    const read = writtenTicket(text);
+    if ('error' in read) return read;
+    const { written } = read;
 
     const known = readVisitor(cookie, secret);
     const made = known ? undefined : newVisitor(secret);
@@ -66,10 +74,10 @@ export async function sendTicket(
 }
 
 // The run's, once it has paused or ended. Until then, what code reads, as the graph starts with.
-const languageFor = (reviewed: string | null | undefined, text: string) => reviewed ?? readTicket(text).language;
+export const languageFor = (reviewed: string | null | undefined, text: string) => reviewed ?? readTicket(text).language;
 
 // Only the fields that are named here reach the browser
-function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): TicketView {
+export function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): TicketView {
     const { side, status, steps, outcome, reply, proposal, createdAt, finishedAt, pausedAt, decidedAt } = run;
     // The wait for a person is not the ticket's own time
     const waited = pausedAt && decidedAt ? decidedAt.getTime() - pausedAt.getTime() : 0;
@@ -79,6 +87,7 @@ function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): Tic
         side,
         status,
         miniAway,
+        // Not what the step settled, which only a comparison shows, in its own words
         steps: steps.map(({ name, result, ms, call }) => ({ name, result, ms, call })),
         outcome,
         reply,
@@ -97,7 +106,7 @@ function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): Tic
 }
 
 // Why a run waits for the mini, if it does: offline, or not ready to start on it
-async function miniAwayFrom({ store, mini }: Pick<Tickets, 'store' | 'mini'>, run: Run): Promise<TicketView['miniAway']> {
+export async function miniAwayFrom({ store, mini }: Pick<Tickets, 'store' | 'mini'>, run: Run): Promise<TicketView['miniAway']> {
     if (run.side !== 'mini' || (run.status !== 'queued' && run.status !== 'running')) return null;
     const [{ now }, checkIn] = await Promise.all([store.readSwitch(), mini?.checkIn() ?? null]);
     const state = miniState(checkIn, () => now);
@@ -109,24 +118,37 @@ async function miniAwayFrom({ store, mini }: Pick<Tickets, 'store' | 'mini'>, ru
     return !onIt && (state === 'not_ready' || lacking) ? 'not_ready' : null;
 }
 
-// The ticket with its latest run, for the visitor who sent it or for the owner. Undefined when there is
-// no such ticket, and the same when it is someone else's. `own` says whether it was sent with `cookie`.
+// The ticket, for the visitor who sent it or for the owner, who alone may act on it. Undefined when
+// there is no such ticket, and the same when it is someone else's. `own` says whether it was sent with
+// `cookie`.
+async function actingOn(
+    tickets: Pick<Tickets, 'store' | 'secret' | 'auth'>,
+    cookie: string | undefined,
+    id: string,
+    session: string | undefined,
+): Promise<{ ticket: Ticket; own: boolean } | undefined> {
+    const visitor = readVisitor(cookie, tickets.secret);
+    const owner = isOwner(tickets, session);
+    if (!visitor && !owner) return undefined;
+    const ticket = await tickets.store.findTicket(id);
+    if (!ticket) return undefined;
+    const own = ticket.visitorId === visitor;
+    return own || owner ? { ticket, own } : undefined;
+}
+
+// The ticket with its latest run, for whoever may act on it. `compared` says that it ran on both sides,
+// which has a page of its own.
 export async function findTicket(
     tickets: Pick<Tickets, 'store' | 'secret' | 'auth' | 'mini'>,
     cookie: string | undefined,
     id: string,
     session?: string,
-): Promise<{ view: TicketView; run: Run; own: boolean } | undefined> {
-    const { store, secret } = tickets;
-    const visitor = readVisitor(cookie, secret);
-    const owner = isOwner(tickets, session);
-    if (!visitor && !owner) return undefined;
-    const ticket = await store.findTicket(id);
-    if (!ticket) return undefined;
-    const own = ticket.visitorId === visitor;
-    if (!own && !owner) return undefined;
-    const run = (await store.ticketRuns(ticket.id)).at(-1);
-    return run && { view: viewOf(ticket, run, await miniAwayFrom(tickets, run)), run, own };
+): Promise<{ view: TicketView; run: Run; own: boolean; compared: boolean } | undefined> {
+    const found = await actingOn(tickets, cookie, id, session);
+    if (!found) return undefined;
+    const { ticket, own } = found;
+    const run = (await tickets.store.ticketRuns(ticket.id)).at(-1);
+    return run && { view: viewOf(ticket, run, await miniAwayFrom(tickets, run)), run, own, compared: ticket.compared };
 }
 
 export type Decided = { status: 202; runId: string; side: Side } | { status: 400 | 404 | 409; error: string };
@@ -138,18 +160,22 @@ export interface Deciding {
     id: string;
     decision: unknown;
     reply?: unknown;
+    // Which run, of a ticket that ran on both sides
+    side?: unknown;
 }
 
 // Approves or declines what a ticket's run proposes, for the visitor who sent it or for the owner, and
 // puts the run back in the queue. Only the decision and an edited reply are taken: the action and the
-// amount are the ones the run saved.
+// amount are the ones the run saved. Each run of a ticket on both sides is decided on its own.
 export async function decideTicket(
     tickets: Pick<Tickets, 'store' | 'secret' | 'auth' | 'mini'>,
-    { cookie, session, id, decision, reply }: Deciding,
+    { cookie, session, id, decision, reply, side }: Deciding,
 ): Promise<Decided> {
-    const found = await findTicket(tickets, cookie, id, session);
-    if (!found) return { status: 404, error: DECISION_MESSAGES.ticket };
-    const { run } = found;
+    const found = await actingOn(tickets, cookie, id, session);
+    const runs = found ? await tickets.store.ticketRuns(found.ticket.id) : [];
+    if (runs.length === 0) return { status: 404, error: DECISION_MESSAGES.ticket };
+    const run = found!.ticket.compared ? runs.find((one) => one.side === side) : runs.at(-1)!;
+    if (!run) return { status: 400, error: DECISION_MESSAGES.side };
     if (run.status !== 'waiting') {
         return { status: 409, error: run.approval ? DECISION_MESSAGES.decided : DECISION_MESSAGES.nothing };
     }

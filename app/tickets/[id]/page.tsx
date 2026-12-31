@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { logError, needsSetup, openDemo } from '@/lib/demo.ts';
 import { SESSION_COOKIE } from '@/lib/session.ts';
 import { NOT_SET_UP } from '@/lib/setup.ts';
@@ -27,6 +27,8 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
     const jar = await cookies();
     const { found, problem } = await read(jar.get(VISITOR_COOKIE)?.value, id, jar.get(SESSION_COOKIE)?.value);
     if (!problem && !found) notFound();
+    // A ticket that ran on both sides is shown with its two runs
+    if (found?.compared) redirect(`/comparisons/${id}`);
     return (
         <main className="wrap">
             <p className="back">

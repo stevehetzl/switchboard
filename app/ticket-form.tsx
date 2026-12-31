@@ -12,45 +12,53 @@ const NOT_SENT = 'Your ticket was not sent. Check your connection and try again.
 
 export default function TicketForm({
     ready,
+    owner,
     samples,
 }: {
     ready: boolean;
+    // The owner can also run a ticket on both sides
+    owner: boolean;
     samples: { id: string; title: string; text: string }[];
 }) {
     const router = useRouter();
     const [text, setText] = useState('');
     const [error, setError] = useState('');
     const [filled, setFilled] = useState('');
-    const [sending, setSending] = useState(false);
+    // Where the ticket is being sent to, or null
+    const [sending, setSending] = useState<'tickets' | 'comparisons' | null>(null);
     const [allSamples, setAllSamples] = useState(false);
     const length = text.trim().length;
     const shown = samples.filter(({ id }) => SHOWN.includes(id));
     const rest = samples.filter(({ id }) => !SHOWN.includes(id));
 
-    async function send(event: FormEvent) {
-        event.preventDefault();
+    async function send(to: 'tickets' | 'comparisons') {
         if (sending || !ready) return;
         if (!length) return setError(LIMIT_MESSAGES.empty);
         if (length > LIMITS.characters) return setError(LIMIT_MESSAGES.characters);
-        setSending(true);
+        setSending(to);
         setError('');
         try {
-            const response = await fetch('/api/tickets', {
+            const response = await fetch(`/api/${to}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ text }),
             });
             const body = (await response.json()) as { id?: string; error?: string };
-            if (response.ok && body.id) return router.push(`/tickets/${body.id}`);
+            if (response.ok && body.id) return router.push(`/${to}/${body.id}`);
             setError(body.error ?? NOT_SENT);
         } catch {
             setError(NOT_SENT);
         }
-        setSending(false);
+        setSending(null);
+    }
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        send('tickets');
     }
 
     return (
-        <form onSubmit={send} noValidate>
+        <form onSubmit={submit} noValidate>
             <div className="composer">
                 <label htmlFor="ticket" className="sr-only">
                     Your ticket
@@ -79,9 +87,21 @@ export default function TicketForm({
                         </span>
                     </p>
                     {/* Not disabled while sending, which would take the focus away */}
-                    <button type="submit" className="send" disabled={!ready} aria-disabled={sending}>
-                        {sending ? 'Sending…' : 'Send'}
-                    </button>
+                    <div className="sends">
+                        {owner && (
+                            <button
+                                type="button"
+                                disabled={!ready}
+                                aria-disabled={sending !== null}
+                                onClick={() => send('comparisons')}
+                            >
+                                {sending === 'comparisons' ? 'Sending…' : 'Run on both'}
+                            </button>
+                        )}
+                        <button type="submit" className="send" disabled={!ready} aria-disabled={sending !== null}>
+                            {sending === 'tickets' ? 'Sending…' : 'Send'}
+                        </button>
+                    </div>
                 </div>
             </div>
             <p role="alert" className="warning">

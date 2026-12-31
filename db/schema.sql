@@ -56,6 +56,11 @@ create index if not exists tickets_visitor on tickets (visitor_id, created_at);
 -- Null for a ticket that no visitor sent, as the owner's own.
 alter table tickets add column if not exists address_key text;
 create index if not exists tickets_sent on tickets (created_at) where address_key is not null;
+-- A ticket that the owner ran on both sides, with one run for each, and since when the comparison is
+-- saved for visitors. Null while only the owner sees it.
+alter table tickets add column if not exists compared boolean not null default false;
+alter table tickets add column if not exists saved_at timestamptz;
+create index if not exists tickets_saved on tickets (saved_at) where saved_at is not null;
 
 -- One try at a ticket by the graph. Its id is the checkpointer's thread id.
 create table if not exists runs (
@@ -99,8 +104,9 @@ create index if not exists runs_ticket on runs (ticket_id);
 create index if not exists runs_waiting on runs (side, created_at) where status in ('queued', 'running');
 
 -- The approved changes to orders, one row per run and action. A row is the order's change: it lies over
--- the shop's own data, which stays as it is, and only its ticket's lookups see it. So a ticket changes
--- an order once.
+-- the shop's own data, which stays as it is, and only the lookups of its scope see it. The scope is the
+-- ticket, so a ticket changes an order once. On a ticket that runs on both sides it is the run, so that
+-- neither run sees what was approved for the other.
 create table if not exists order_changes (
     run_id uuid not null references runs (id) on delete cascade,
     action text not null check (action in ('refund', 'cancel')),
@@ -108,9 +114,14 @@ create table if not exists order_changes (
     order_id text not null,
     amount_cents integer not null,
     created_at timestamptz not null default now(),
-    primary key (run_id, action),
-    unique (ticket_id, order_id)
+    primary key (run_id, action)
 );
+
+alter table order_changes add column if not exists scope uuid;
+update order_changes set scope = ticket_id where scope is null;
+alter table order_changes alter column scope set not null;
+alter table order_changes drop constraint if exists order_changes_ticket_id_order_id_key;
+create unique index if not exists order_changes_scope on order_changes (scope, order_id);
 
 -- The switch, one row. The mini's check-in is not here: it is in InvokeDB (lib/bell.ts).
 -- 'switch': { "mode": "cloud" | "mini", "cloud": { "model": "…", "models": ["…"] }, "mini": { … } }
