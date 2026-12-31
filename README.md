@@ -61,9 +61,11 @@ database, to InvokeDB, and to Ollama on the same machine.
 **The bell.** Neon's free plan has too few hours for a worker that asks the database for work all day,
 so the two sides meet in a small [InvokeDB](https://invokedb.com) table, `switchboard_mini`
 (`lib/bell.ts`). The site rings there when a mini ticket is sent or decided and when the switch changes.
-The worker reads it every 10 seconds, and checks in there every 45 seconds, also while it works. That is
-about 330,000 calls a month, plus the site's. It asks the database only after a ring, when it starts,
-after an error, and once an hour in case a ring was lost. The table holds nothing of a ticket.
+The worker reads it every 30 seconds while the switch is on Mini and every minute while it's on Cloud, and
+checks in there every minute, also while it works. That is about 134,000 calls a month on Mini and 90,000
+on Cloud, plus the site's. A ticket or a flip of the switch is heard at the next look. It asks the
+database only after a ring, when it starts, after an error, and once an hour in case a ring was lost. The
+table holds nothing of a ticket.
 
 To set it up:
 

@@ -8,10 +8,12 @@ import { carryOut, LEASE_SECONDS, Stopped } from './run.ts';
 import { readSettings } from './switch.ts';
 import type { Worker } from './tickets.ts';
 
-// Between two looks at the bell
-export const LISTEN_MS = 10_000;
-// Well under ONLINE_SECONDS in switch.ts
-export const CHECK_IN_MS = 45_000;
+// Between two looks at the bell, by the side that the switch is on. On the cloud there is only a flip of
+// the switch or a decision on an earlier ticket to hear. With the check-ins, that keeps InvokeDB's calls
+// well under the 250,000 a month of its Starter plan on either side.
+export const LISTEN_MS: Record<Side, number> = { cloud: 60_000, mini: 30_000 };
+// Under ONLINE_SECONDS in switch.ts
+export const CHECK_IN_MS = 60_000;
 // In case a ring was lost
 export const SWEEP_MS = 3_600_000;
 // After a start or an error, a run may still be under an earlier lease, which has to end first
@@ -44,6 +46,8 @@ export function createMiniWorker(worker: MiniWorker) {
     let told: string | undefined;
     // The model that the switch is on, as last read
     let model: string | undefined;
+    // The side that the switch is on, as last read
+    let mode: Side = 'cloud';
     // There may be a run to claim
     let waiting = false;
     let ready = false;
@@ -84,7 +88,9 @@ export function createMiniWorker(worker: MiniWorker) {
         if (now() >= recheck) recheck = Infinity;
         try {
             const { stored } = await store.readSwitch();
-            model = readSettings(stored, worker.models).mini.model;
+            const settings = readSettings(stored, worker.models);
+            model = settings.mini.model;
+            mode = settings.mode;
             waiting = true;
             due = Math.min(now() + SWEEP_MS, recheck);
         } catch (error) {
@@ -161,8 +167,12 @@ export function createMiniWorker(worker: MiniWorker) {
         else await askOllama();
     }
 
+    // How long until the next round
+    const wait = () => LISTEN_MS[mode];
+
     return {
         round,
+        wait,
         // Until stop() is called
         async run() {
             await checkIn();
@@ -170,7 +180,7 @@ export function createMiniWorker(worker: MiniWorker) {
             try {
                 while (!signal.aborted) {
                     await round();
-                    await pause(LISTEN_MS, signal);
+                    await pause(wait(), signal);
                 }
             } finally {
                 clearInterval(timer);

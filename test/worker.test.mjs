@@ -5,7 +5,7 @@ import { CHECK_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
 import { createFileShop } from '../lib/shop.ts';
 import { createStore } from '../lib/store.ts';
 import { decideTicket, sendTicket, startRun } from '../lib/tickets.ts';
-import { createMiniWorker, installedModels, RECHECK_MS, SWEEP_MS } from '../lib/worker.ts';
+import { createMiniWorker, installedModels, LISTEN_MS, RECHECK_MS, SWEEP_MS } from '../lib/worker.ts';
 import { fakeStoreDatabase } from './fake-store-database.mjs';
 
 const MODELS = { cloud: 'maker/cloud-model', mini: 'mini-model:9b' };
@@ -102,6 +102,21 @@ test('the database is left alone until there is a reason to ask', async () => {
     it.ms += 1;
     await worker.round();
     assert.equal(it.run(sent).status, 'waiting');
+});
+
+test('it listens less often while the switch is on the cloud, from the ring of a flip on', async () => {
+    const it = setup();
+    const worker = it.start();
+    // Until the switch is read
+    assert.equal(worker.wait(), LISTEN_MS.cloud);
+    await worker.round();
+    assert.equal(worker.wait(), LISTEN_MS.mini);
+    for (const mode of ['cloud', 'mini']) {
+        it.db.settings.set('switch', { value: { mode } });
+        await it.bell.ring();
+        await worker.round();
+        assert.equal(worker.wait(), LISTEN_MS[mode]);
+    }
 });
 
 test('without Ollama or the model nothing is claimed, and it starts by itself once they are there', async () => {
