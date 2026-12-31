@@ -35,9 +35,11 @@ export function createMiniWorker(worker: MiniWorker) {
     const { signal } = stopping;
 
     let heard: string | null | undefined;
-    let started = false;
     // When to look in the database next
     let due = 0;
+    // When a run may have come free of an earlier lease. A look before then, for a ring, leaves it standing.
+    let recheck = now() + RECHECK_MS;
+    let models: string[] | undefined;
     // The model that the switch is on, as last read
     let model: string | undefined;
     // There may be a run to claim
@@ -53,7 +55,7 @@ export function createMiniWorker(worker: MiniWorker) {
     function checkIn(): Promise<void> {
         sending = sending.then(async () => {
             try {
-                await bell.checkIn({ ready, busy });
+                await bell.checkIn({ ready, busy, models: models ?? [] });
                 unsaid = false;
             } catch (error) {
                 if (!unsaid) log('The check-in could not be sent', error);
@@ -77,21 +79,38 @@ export function createMiniWorker(worker: MiniWorker) {
 
     // Reads which model the switch is on, which also says that the database can be asked for runs
     async function look() {
+        if (now() >= recheck) recheck = Infinity;
         try {
             const { stored } = await store.readSwitch();
             model = readSettings(stored, worker.models).mini.model;
             waiting = true;
-            due = now() + (started ? SWEEP_MS : RECHECK_MS);
-            started = true;
+            due = Math.min(now() + SWEEP_MS, recheck);
         } catch (error) {
             log('The database could not be read', error);
-            due = now() + RECHECK_MS;
+            due = recheck = now() + RECHECK_MS;
+        }
+    }
+
+    // Asks Ollama, and checks in when what it says is new
+    async function askOllama() {
+        const before = models?.join();
+        models = await installed();
+        const able = model !== undefined && models !== undefined && models.includes(model);
+        if (able !== ready) {
+            log(able ? `Ready, with ${model}` : `Not ready: ${models ? `Ollama lacks ${model}` : "Ollama doesn't answer"}`);
+        }
+        if (able !== ready || models?.join() !== before) {
+            ready = able;
+            void checkIn();
         }
     }
 
     // Carries out the runs in line, the oldest first, until there is none
-    async function work(models: string[]) {
+    async function work() {
         while (!signal.aborted) {
+            // Before each run: without a model, every ticket in line would end with a person
+            await askOllama();
+            if (!ready || signal.aborted) return;
             let claimed;
             try {
                 claimed = await store.claim({ side: 'mini', holder, leaseSeconds: LEASE_SECONDS, models });
@@ -115,7 +134,8 @@ export function createMiniWorker(worker: MiniWorker) {
                 log(claimed ? `Run ${claimed.run.id} stopped` : 'No run could be claimed', error);
                 // Its lease, if it still holds one, has to end first
                 waiting = false;
-                due = Math.min(due, now() + RECHECK_MS);
+                recheck = now() + RECHECK_MS;
+                due = Math.min(due, recheck);
                 return;
             } finally {
                 if (busy) {
@@ -130,14 +150,8 @@ export function createMiniWorker(worker: MiniWorker) {
         await listen();
         if (signal.aborted) return;
         if (now() >= due) await look();
-        const models = await installed();
-        const able = model !== undefined && models !== undefined && models.includes(model);
-        if (able !== ready) {
-            ready = able;
-            log(able ? `Ready, with ${model}` : `Not ready: ${models ? `Ollama lacks ${model}` : "Ollama doesn't answer"}`);
-            void checkIn();
-        }
-        if (ready && waiting) await work(models!);
+        if (waiting) await work();
+        else await askOllama();
     }
 
     return {

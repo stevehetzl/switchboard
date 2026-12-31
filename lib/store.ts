@@ -60,7 +60,8 @@ export interface Claimed {
 }
 
 // Either the oldest waiting run of a side, or the one run that is named, and then only if it is of the
-// side when one is given. With `models`, only a run on one of them.
+// side when one is given. With `models`, only a run on one of
+// them, or one that was decided, which asks no model.
 export type Claim = { holder: string; leaseSeconds: number; models?: string[] } & (
     | { side: Side; runId?: string }
     | { runId: string; side?: Side }
@@ -151,7 +152,7 @@ const CLAIM = `update runs set status = 'running', started_at = coalesce(runs.st
         select id from runs
         where (status = 'queued' or (status = 'running' and lease_until <= now()))
             and ($3::text is null or side = $3) and ($4::uuid is null or id = $4)
-            and ($5::text[] is null or model = any($5))
+            and ($5::text[] is null or approval is not null or model = any($5))
         order by created_at, id
         limit 1
         for update skip locked

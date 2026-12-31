@@ -45,6 +45,8 @@ Decided by the owner:
 Chosen while building, and not yet confirmed by the owner:
 
 - **The mini is online** when it checked in during the last 2 minutes.
+- **A mini ticket whose model is no longer in Ollama** waits in line, and its page says that the mini isn't
+  ready. It isn't moved to another model. One that was decided needs no model and goes on.
 - **Code takes a ticket for Spanish** only with a sign that French, Portuguese and Italian don't have (a
   word, a letter or an ending), or with a Spanish danger word or order change and nothing that reads as
   another language. A ticket that could be either is answered in English, a short Spanish one among them.

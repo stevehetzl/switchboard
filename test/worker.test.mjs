@@ -132,6 +132,49 @@ test('a run on a model that Ollama lacks is left in line, and the others go on',
     assert.deepEqual([it.run(lacking).status, it.run(sent).status], ['queued', 'waiting']);
 });
 
+test('Ollama stopping partway leaves the rest in line', async () => {
+    const it = setup();
+    const worker = it.start();
+    const first = await it.send();
+    const second = await it.send();
+    it.before = (kind) => kind === 'check' && (it.installed = undefined);
+    await worker.round();
+    assert.deepEqual([it.run(first).status, it.run(second).status], ['waiting', 'queued']);
+    assert.equal(it.bell.states.at(-1), 'not ready');
+    it.before = () => {};
+    it.installed = [MODELS.mini];
+    await worker.round();
+    assert.equal(it.run(second).status, 'waiting');
+});
+
+test('a ring does not put off the second look for a run that was under a lease', async () => {
+    const it = setup();
+    const crashed = await it.send();
+    await it.store.claim({ runId: crashed.runId, holder: 'earlier', leaseSeconds: 60 });
+    const worker = it.start();
+    await worker.round();
+    await it.send();
+    it.ms = 5000;
+    await worker.round();
+    assert.equal(it.run(crashed).status, 'running');
+    it.db.pass(61);
+    it.ms = RECHECK_MS;
+    await worker.round();
+    assert.equal(it.run(crashed).status, 'waiting');
+});
+
+test('a decided run goes on although its model is gone', async () => {
+    const it = setup();
+    const worker = it.start();
+    const sent = await it.send();
+    await worker.round();
+    it.run(sent).model = 'gone:1b';
+    const decided = await decideTicket(it.web, { cookie: sent.cookie, id: sent.id, decision: 'approve' });
+    await startRun(it.web, decided.runId, decided.side);
+    await worker.round();
+    assert.equal(it.run(sent).status, 'done');
+});
+
 test("the cloud's runs are not the worker's", async () => {
     const it = setup();
     it.db.settings.set('switch', { value: { mode: 'cloud' } });

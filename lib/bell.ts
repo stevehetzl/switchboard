@@ -18,7 +18,7 @@ export interface BellRows {
 export interface Bell {
     read(): Promise<BellRows>;
     ring(): Promise<void>;
-    checkIn(state: { ready: boolean; busy: boolean }): Promise<void>;
+    checkIn(state: { ready: boolean; busy: boolean; models: string[] }): Promise<void>;
 }
 
 // It quotes nothing of the request or the answer, so it can't hold the key
@@ -106,7 +106,8 @@ export function createBell({ baseUrl = DEFAULT_URL, apiKey, fetch, clock, timeou
             };
         },
         ring: () => write('ring', RING, crypto.randomUUID()),
-        checkIn: ({ ready, busy }) => write('take the check-in', CHECK_IN, JSON.stringify({ ready, busy })),
+        checkIn: ({ ready, busy, models }) =>
+            write('take the check-in', CHECK_IN, JSON.stringify({ ready, busy, models })),
     };
 }
 

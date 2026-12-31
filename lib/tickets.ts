@@ -103,7 +103,10 @@ async function miniAwayFrom({ store, mini }: Pick<Tickets, 'store' | 'mini'>, ru
     const state = miniState(checkIn, () => now);
     // A run that a worker is on doesn't wait for the worker to be ready. Once its lease has ended, none is.
     const onIt = run.status === 'running' && run.leaseUntil !== null && run.leaseUntil > now;
-    return state === 'offline' || (state === 'not_ready' && !onIt) ? state : null;
+    if (state === 'offline') return state;
+    // The worker leaves a run in line whose model is gone, unless it was decided: then it needs none
+    const lacking = !run.approval && !checkIn!.models.includes(run.model);
+    return !onIt && (state === 'not_ready' || lacking) ? 'not_ready' : null;
 }
 
 // The ticket with its latest run, for the visitor who sent it or for the owner. Undefined when there is

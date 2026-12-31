@@ -51,9 +51,9 @@ test('the mini is ready, busy, not ready or offline', () => {
 test('what a check-in does not say counts against the mini', () => {
     assert.equal(readCheckIn({ ready: true, busy: false }, null), null);
     for (const value of [null, 'yes', {}, { ready: 'true' }, []]) {
-        assert.deepEqual(readCheckIn(value, NOW), { at: NOW, ready: false, busy: true });
+        assert.deepEqual(readCheckIn(value, NOW), { at: NOW, ready: false, busy: true, models: [] });
     }
-    assert.deepEqual(readCheckIn({ ready: true, busy: false }, NOW), { at: NOW, ready: true, busy: false });
+    assert.deepEqual(readCheckIn({ ready: true, busy: false }, NOW), { at: NOW, ready: true, busy: false, models: [] });
 });
 
 test('with nothing saved, the switch is on Cloud with the default models', () => {
@@ -314,24 +314,28 @@ test("a mini ticket waits for the mini, also after the switch moved, and the web
 
     const away = async () => (await findTicket(tickets, sent.cookie, sent.id)).view.miniAway;
     assert.equal(await away(), 'offline');
-    db.checkIn({ ready: false, busy: false });
+    db.checkIn({ ready: false, busy: false, models: [MODELS.mini] });
     assert.equal(await away(), 'not_ready');
     // A busy mini gets to it, so there is nothing to say
-    db.checkIn({ ready: true, busy: true });
+    db.checkIn({ ready: true, busy: true, models: [MODELS.mini] });
     assert.equal(await away(), null);
 
     const claimed = await tickets.store.claim({ side: 'mini', holder: 'mini', leaseSeconds: 60 });
     assert.deepEqual([claimed.run.id, claimed.run.model], [sent.runId, MODELS.mini]);
-    db.checkIn({ ready: false, busy: true });
+    db.checkIn({ ready: false, busy: true, models: [MODELS.mini] });
     assert.equal(await away(), null);
     // Once its lease has ended no worker is on it, so it waits again
     db.pass(60);
-    db.checkIn({ ready: false, busy: false });
+    db.checkIn({ ready: false, busy: false, models: [MODELS.mini] });
     assert.equal(await away(), 'not_ready');
-    db.checkIn({ ready: true, busy: false });
+    db.checkIn({ ready: true, busy: false, models: [MODELS.mini] });
     assert.equal(await away(), null);
-    db.checkIn({ ready: true, busy: true }, ONLINE_SECONDS + 1);
+    db.checkIn({ ready: true, busy: true, models: [MODELS.mini] }, ONLINE_SECONDS + 1);
     assert.equal(await away(), 'offline');
+
+    // The mini is there, but not with this ticket's model
+    db.checkIn({ ready: true, busy: false, models: ['other:1b'] });
+    assert.equal(await away(), 'not_ready');
 
     // A cloud ticket never waits for the mini
     const cloud = await send();

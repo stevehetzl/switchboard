@@ -142,7 +142,8 @@ export function fakeStoreDatabase() {
                     (r.status === 'queued' || (r.status === 'running' && sql.includes('lease_until <= now()') && ended(r))) &&
                     (side === null || r.side === side) &&
                     (runId === null || r.id === runId) &&
-                    (models === null || !sql.includes('model = any($5)') || models.includes(r.model)),
+                    (models === null || !sql.includes('model = any($5)') || models.includes(r.model) ||
+                        (sql.includes('approval is not null') && r.approval !== null)),
             );
             if (!run) return [];
             Object.assign(run, { status: 'running', leaseHolder: holder, token: newId() });

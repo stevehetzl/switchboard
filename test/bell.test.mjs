@@ -40,20 +40,20 @@ test('each ring is new, and rings and check-ins keep to one row each', async () 
     await bell.ring();
     const second = (await bell.read()).ring;
     assert.ok(first && second && first !== second);
-    await bell.checkIn({ ready: true, busy: false });
-    await bell.checkIn({ ready: true, busy: true });
-    assert.deepEqual(await bell.read(), { ring: second, checkIn: { at: NOW, ready: true, busy: true } });
+    await bell.checkIn({ ready: true, busy: false, models: ['a:9b'] });
+    await bell.checkIn({ ready: true, busy: true, models: ['a:9b'] });
+    assert.deepEqual(await bell.read(), { ring: second, checkIn: { at: NOW, ready: true, busy: true, models: ['a:9b'] } });
     assert.equal(db.rows.length, 2);
     // Once a row is known, a write is one call
     db.calls.length = 0;
-    await bell.checkIn({ ready: true, busy: false });
+    await bell.checkIn({ ready: true, busy: false, models: ['a:9b'] });
     assert.deepEqual(db.calls, ['PUT update']);
 });
 
 test('a check-in that is not one counts against the mini, or is none', async () => {
     const { db, bell } = setup();
     db.rows.push({ _id: 'r1', name: 'check_in', value: 'not json', at: NOW.toISOString() });
-    assert.deepEqual((await bell.read()).checkIn, { at: NOW, ready: false, busy: true });
+    assert.deepEqual((await bell.read()).checkIn, { at: NOW, ready: false, busy: true, models: [] });
     db.rows[0].at = 'never';
     assert.equal((await bell.read()).checkIn, null);
 });
@@ -80,10 +80,10 @@ test('the web side keeps a check-in for a while, and goes on without InvokeDB', 
     const said = [];
     let ms = 0;
     const mini = miniOver(bell, (what) => said.push(what), () => ms);
-    await bell.checkIn({ ready: true, busy: false });
+    await bell.checkIn({ ready: true, busy: false, models: ['a:9b'] });
     db.calls.length = 0;
     await Promise.all([mini.checkIn(), mini.checkIn()]);
-    assert.deepEqual(await mini.checkIn(), { at: NOW, ready: true, busy: false });
+    assert.deepEqual(await mini.checkIn(), { at: NOW, ready: true, busy: false, models: ['a:9b'] });
     assert.deepEqual(db.calls, ['POST query']);
 
     db.status = 503;
