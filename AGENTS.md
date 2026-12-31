@@ -19,6 +19,10 @@ Decided by the owner:
 - **Models only sort, write and help check.** Plain code looks things up, applies the refund policy, and
   catches danger words and requests to change an order's address or items before any model runs. Those
   tickets go to a person.
+- **A model can veto a refund of a part.** When code has read which items a refund is for and they are a
+  part of the order, a model says whether the ticket asks for money back for anything else too. Yes, or no
+  clear answer, sends it to a person. It can't raise, approve or carry out a refund. Don't add to the word
+  lists in `lib/graph/asked.ts` for a further thing they miss.
 - **One model client** for OpenRouter (cloud) and Ollama (mini). `qwen3.5:9b` on both sides to start,
   with thinking off. Requests to OpenRouter always send `data_collection: "deny"`.
 - **One Postgres database**, on Neon, holds the queue, the switch, the shop, the results and LangGraph's
