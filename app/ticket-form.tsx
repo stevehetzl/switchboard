@@ -79,8 +79,8 @@ export default function TicketForm({
                 <div className="submit-row">
                     <p className="notice">
                         <span id="ticket-notice">
-                            No email is sent and no money moves. Your ticket is stored and sent to an AI model, so leave
-                            out personal details.
+                            No email is sent and no money moves. Your ticket goes to an AI model, and anyone can see it
+                            here, so leave out personal details.
                         </span>{' '}
                         <span id="ticket-count" className={length > LIMITS.characters ? 'warning' : undefined}>
                             {length} of {LIMITS.characters} characters.

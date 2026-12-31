@@ -35,7 +35,9 @@ Decided by the owner:
   the owner can act on any. There are no accounts for visitors.
 - **Code writes in English and Spanish only**: the holding reply and the replies after a decision. A
   ticket in any other language gets them in English, and no language is added.
-- **A visitor** is a random id in a signed cookie, and sees only the tickets sent with it. The limits
+- **Anyone can see every ticket**, on `/tickets`, and the page says so before one is sent. Those from
+  before that rule (`public` is false) stay with the visitor who sent them and the owner.
+- **A visitor** is a random id in a signed cookie, and decides only the tickets sent with it. The limits
   are 1,000 characters a ticket, 10 tickets an hour from one address (kept only as a keyed hash) and
   100 in any 24 hours for the site.
 - **The owner** signs in with GitHub and is known by the account's numeric id. They see all tickets
@@ -138,8 +140,9 @@ The agents check their work with:
 - **A reply states only facts that were looked up.** When they don't answer the ticket, it says so or
   goes to a person.
 - **A step may run twice** (a resume, a lost lease): write every change so that a second run does nothing.
-- **A visitor sees and acts on only their own tickets**, checked on the server on every request. A
-  saved comparison, which the owner wrote, is there for anyone to see, and only to see.
+- **A visitor acts on only their own tickets**, checked on the server on every request. Anyone else can
+  only see a ticket, and one that isn't `public` not even that. A comparison is the owner's alone until
+  they save it, and then anyone can see it.
 - **Everything in the shop is made up.** No real people, addresses or companies.
 
 ## How work is tracked

@@ -317,12 +317,17 @@ test('a double click counts once, and a second decision is refused clearly', asy
 test("another visitor can't decide, and the owner can", async () => {
     const { db, tickets, sent, decide, view } = await setup();
     const theirs = await sendTicket(tickets, { address: '192.0.2.2', text: 'Hello' });
-    const gone = { status: 404, error: DECISION_MESSAGES.ticket };
-    assert.deepEqual(await decide('approve', { cookie: theirs.cookie }), gone);
-    assert.deepEqual(await decide('approve', { cookie: undefined }), gone);
-    assert.deepEqual(await decide('approve', { cookie: `${sent.cookie}x` }), gone);
     const forged = createSession('made-up-owner', { ...AUTH, ownerId: 2002 });
-    assert.deepEqual(await decide('approve', { cookie: theirs.cookie, session: forged }), gone);
+    const refused = async (answer) => {
+        assert.deepEqual(await decide('approve', { cookie: theirs.cookie }), answer);
+        assert.deepEqual(await decide('approve', { cookie: undefined }), answer);
+        assert.deepEqual(await decide('approve', { cookie: `${sent.cookie}x` }), answer);
+        assert.deepEqual(await decide('approve', { cookie: theirs.cookie, session: forged }), answer);
+    };
+    await refused({ status: 403, error: DECISION_MESSAGES.notYours });
+    // One that they can't see is as if there were none
+    db.tickets.get(sent.id).public = false;
+    await refused({ status: 404, error: DECISION_MESSAGES.ticket });
     assert.equal((await view()).status, 'waiting');
     assert.equal(db.changes.length, 0);
 

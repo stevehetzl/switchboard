@@ -9,7 +9,8 @@ import { findTicket } from '@/lib/tickets.ts';
 import { VISITOR_COOKIE } from '@/lib/visitor.ts';
 import TicketProgress from './ticket-progress';
 
-export const metadata: Metadata = { title: 'Ticket' };
+// Strangers write the tickets, so search engines are kept off them
+export const metadata: Metadata = { title: 'Ticket', robots: { index: false } };
 
 async function read(cookie: string | undefined, id: string, session: string | undefined) {
     try {
@@ -37,7 +38,11 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             <div className="intro">
                 <h1>{found && !found.own ? 'Ticket' : 'Your ticket'}</h1>
             </div>
-            {found ? <TicketProgress id={id} initial={found.view} /> : <p className="message warning">{problem}</p>}
+            {found ? (
+                <TicketProgress id={id} initial={found.view} mayDecide={found.mayDecide} />
+            ) : (
+                <p className="message warning">{problem}</p>
+            )}
         </main>
     );
 }

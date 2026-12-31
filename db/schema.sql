@@ -61,6 +61,9 @@ create index if not exists tickets_sent on tickets (created_at) where address_ke
 alter table tickets add column if not exists compared boolean not null default false;
 alter table tickets add column if not exists saved_at timestamptz;
 create index if not exists tickets_saved on tickets (saved_at) where saved_at is not null;
+-- Whether anyone can see the ticket. False for those from before the page said so: their visitors were
+-- told that only they and the owner see them. A comparison goes by `saved_at` instead.
+alter table tickets add column if not exists public boolean not null default false;
 
 -- One try at a ticket by the graph. Its id is the checkpointer's thread id.
 create table if not exists runs (

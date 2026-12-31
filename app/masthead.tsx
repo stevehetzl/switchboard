@@ -5,7 +5,7 @@ import OwnerMenu from './owner-menu';
 
 export const REPO = 'https://github.com/stevehetzl/switchboard';
 
-// The top of every page: the name, and on the right the code and the owner's menu
+// The top of every page: the name, and on the right the code, the tickets and the owner's menu
 export default function Masthead() {
     return (
         <header className="masthead">
@@ -24,6 +24,7 @@ export default function Masthead() {
                         </svg>
                         <span>GitHub</span>
                     </a>
+                    <Link href="/tickets">All tickets</Link>
                     <OwnerMenu />
                 </nav>
             </div>

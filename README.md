@@ -150,7 +150,9 @@ mini (below).
 It needs a database that was made ready (below) and the first three settings under
 [Run it](#run-it).
 
-A visitor sees only the tickets sent with their cookie (the owner sees all of them, below). The
+Anyone can see every ticket, on `/tickets`, and the page says so before one is sent. Those from before
+the page said so (`public` is false on them) are there only for the visitor who sent them and the owner.
+Search engines are asked not to list any. The
 limits are in `lib/limits.ts`: 1,000 characters a ticket, 10 tickets an hour from one address and 100
 in 24 hours for the site. The address is taken from `x-real-ip` or `x-forwarded-for`, which Vercel
 sets itself; on another host, the proxy in front must set them, or a visitor could choose their own.
@@ -240,8 +242,8 @@ or the owner; a ticket is decided once (`POST /api/tickets/<id>/decision`).
 
 ## Owner sign-in
 
-The owner signs in with GitHub. Signed in, they see all tickets on `/tickets` and have no limit on how
-many they send; theirs don't count toward the site's limit. A ticket is still at most 1,000
+The owner signs in with GitHub. Signed in, they can decide any ticket, also see those that aren't public,
+and have no limit on how many they send; theirs don't count toward the site's limit. A ticket is still at most 1,000
 characters, and OpenRouter's credit limit still holds. There are no accounts for visitors.
 
 Sign-in asks GitHub for no scope, only the public profile, and doesn't keep GitHub's token. The
@@ -261,7 +263,7 @@ in `.env.local` or in Vercel:
 | `OWNER_GITHUB_ID` | The numeric id of the owner's account, not the login, which can change hands: the `id` at `https://api.github.com/users/<login>` |
 
 With any of them missing or unusable there is no sign-in: the link is hidden, `/auth/github`,
-`/auth/callback`, `/auth/signout` and `/tickets` answer 404, and the rest of the site works as
+`/auth/callback` and `/auth/signout` answer 404, and the rest of the site works as
 before. Signing out removes the cookie from that browser; changing `SESSION_SECRET` ends every
 session.
 

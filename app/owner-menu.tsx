@@ -1,9 +1,8 @@
 import { cookies } from 'next/headers';
-import Link from 'next/link';
 import { readAuthConfig } from '@/lib/auth.ts';
 import { readSession, SESSION_COOKIE } from '@/lib/session.ts';
 
-// The owner's sign-in, or their tickets and sign-out. Nothing when sign-in is not set up.
+// The owner's sign-in, or their name and sign-out. Nothing when sign-in is not set up.
 export default async function OwnerMenu() {
     // Asked first, so that the settings are read for each request, not when the site is built
     const session = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -14,7 +13,6 @@ export default async function OwnerMenu() {
     if (!owner) return <a href="/auth/github">Owner sign-in</a>;
     return (
         <>
-            <Link href="/tickets">All tickets</Link>
             <span>
                 <span className="sr-only">Signed in as </span>
                 {owner.login}
