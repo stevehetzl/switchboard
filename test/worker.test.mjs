@@ -118,6 +118,8 @@ test('without Ollama or the model nothing is claimed, and it starts by itself on
     await worker.round();
     assert.equal(it.queries(), 0);
     assert.ok(!it.bell.states.some((state) => state.startsWith('ready')));
+    // The log says why, once for each reason
+    assert.deepEqual(it.said, ["Not ready: Ollama doesn't answer", `Not ready: Ollama lacks ${MODELS.mini}`]);
     it.installed = [MODELS.mini];
     await worker.round();
     assert.equal(it.run(sent).status, 'waiting');

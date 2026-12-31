@@ -40,6 +40,8 @@ export function createMiniWorker(worker: MiniWorker) {
     // When a run may have come free of an earlier lease. A look before then, for a ring, leaves it standing.
     let recheck = now() + RECHECK_MS;
     let models: string[] | undefined;
+    // What was last logged of Ollama
+    let told: string | undefined;
     // The model that the switch is on, as last read
     let model: string | undefined;
     // There may be a run to claim
@@ -96,8 +98,13 @@ export function createMiniWorker(worker: MiniWorker) {
         const before = models?.join();
         models = await installed();
         const able = model !== undefined && models !== undefined && models.includes(model);
-        if (able !== ready) {
-            log(able ? `Ready, with ${model}` : `Not ready: ${models ? `Ollama lacks ${model}` : "Ollama doesn't answer"}`);
+        const state = able
+            ? `Ready, with ${model}`
+            : `Not ready: ${models ? `Ollama lacks ${model}` : "Ollama doesn't answer"}`;
+        // Until the switch was read, no model is known to be missing
+        if (state !== told && (model !== undefined || !models)) {
+            log(state);
+            told = state;
         }
         if (able !== ready || models?.join() !== before) {
             ready = able;
