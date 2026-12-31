@@ -81,6 +81,10 @@ const VERB = String.raw`(?:chang(?:e|ed|es|ing)(?! +(?:(?:my|our) +minds?|of +(?
 const SWITCH = String.raw`(?<!\b(?:the|a|an|my|its|this|that|lamp|light|power|foot|cord|off) )switch`;
 const CAMBIAR =String.raw`(?:cambi(?:a\w*|e[ns]?|o)|modifi[cq]\w+|corr(?:eg|ig|ij)\w+|actuali[zc]\w+)`;
 
+// A word for such an address, whether or not a change is asked for. French, Italian and Portuguese too:
+// a word too many only adds a help page to the facts.
+const ADDRESS_WORD = new RegExp(String.raw`\b(?:${ADDRESS}|${DIRECCION}|(?:direcciones|adresse|indirizzo|endereco)\b)`);
+
 const ADDRESS_CHANGES = {
     en: [
         String.raw`\b(?:${VERB}|updat(?:e|ed|ing)|switch(?:ing)?)${upTo(4)} +${ADDRESS}`,
@@ -222,6 +226,10 @@ export function plain(text: string): string {
 
 function folded(text: string): string {
     return plain(text).toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function speaksOfAddress(ticket: string): boolean {
+    return ADDRESS_WORD.test(folded(ticket));
 }
 
 // How much of a ticket reads as English, as Spanish and as another language

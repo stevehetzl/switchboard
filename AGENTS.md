@@ -84,6 +84,8 @@ Chosen while building, and not yet confirmed by the owner:
   abbreviation such as "i.e." end no sentence.
 - **Run on both** is a button beside Send, which only the owner sees. It sends what is in the box as a
   new ticket; a ticket that was already sent isn't run again.
+- **The address help page** is a fact only for a ticket that has a word for a delivery address, in
+  English, Spanish, French, Italian or Portuguese. An email, web or IP address doesn't count.
 - **The runs of a comparison don't see each other's changes** to an order, so both can be approved for
   the same one.
 - **A comparison can be saved at any point**, also while a run waits, and is shown as it then stands

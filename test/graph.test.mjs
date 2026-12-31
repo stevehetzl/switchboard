@@ -88,6 +88,38 @@ test('an order that does not exist is a fact too', async () => {
     assert.match(model.calls[1].system, /Help page "Shipping and delivery"/);
 });
 
+const ADDRESS_PAGE = /Help page "Changing a delivery address"/;
+
+test('a ticket that does not ask about the address is not given the address page', async () => {
+    const cases = [
+        ['shipping', 'A1036', sample('spanish-late-order')],
+        ['shipping', null, 'When will my delivery arrive?'],
+        ['shipping', 'A1041', 'Has order A1041 shipped?'],
+        ['account', null, 'How do I change the email address on my account?'],
+        ['other', null, '¿Cómo cambio la dirección de correo de mi cuenta?'],
+    ];
+    for (const [category, orderId, ticket] of cases) {
+        const script = { sort: sorted(category, orderId), drafts: ['A reply.'], checks: [pass] };
+        const { model } = await run(ticket, script);
+        assert.doesNotMatch(model.calls[1].system, ADDRESS_PAGE, ticket);
+        if (category === 'shipping') assert.match(model.calls[1].system, /Help page "Shipping and delivery"/, ticket);
+    }
+});
+
+test('a ticket that asks about the address is given the address page', async () => {
+    const cases = [
+        ['shipping', 'Is it possible to change a delivery address once an order has shipped?'],
+        ['other', 'How do I change my address?'],
+        ['shipping', '¿Se puede cambiar la dirección de entrega?'],
+        ['shipping', 'Comment puis-je changer mon adresse ?'],
+    ];
+    for (const [category, ticket] of cases) {
+        const script = { sort: sorted(category, null), drafts: ['A reply.'], checks: [pass] };
+        const { model } = await run(ticket, script);
+        assert.match(model.calls[1]?.system ?? '', ADDRESS_PAGE, ticket);
+    }
+});
+
 test('a reply is not told that a ticket names no order when it names several', async () => {
     const script = { sort: sorted('shipping', null), drafts: ['Which order do you mean?'], checks: [pass] };
     const { model } = await run('Where are A1036 and A1037?', script);
