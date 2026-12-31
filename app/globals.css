@@ -116,7 +116,8 @@ body {
 /* Words */
 h1,
 h2,
-h3 {
+h3,
+h4 {
     margin: 0;
     color: var(--strong);
     font-weight: 600;
@@ -130,7 +131,8 @@ h1 {
 }
 
 h2,
-h3 {
+h3,
+h4 {
     font-size: 0.9375rem;
 }
 
@@ -614,8 +616,8 @@ input[aria-disabled='true'] {
     animation: pulse 1s ease-in-out infinite alternate;
 }
 
-.path li.waiting h3,
-.path li.skipped h3 {
+.path li.waiting :is(h3, h4),
+.path li.skipped :is(h3, h4) {
     color: var(--muted);
     font-weight: 400;
 }
@@ -826,12 +828,88 @@ footer p {
     white-space: nowrap;
 }
 
-.ticket h2 + .muted {
+.ticket h2 + .muted,
+.compare h3 + .muted {
     margin: 0.125rem 0 0;
 }
 
 .reply textarea {
     padding-bottom: 0.875rem;
+}
+
+.sends {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 0.5rem;
+}
+
+/* A comparison: what differed, then the two runs next to each other, one under the other on a phone */
+.saving {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.differences {
+    width: 100%;
+    margin: 1.75rem 0 0.5rem;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    text-align: left;
+}
+
+.differences caption {
+    margin-bottom: 0.5rem;
+    color: var(--strong);
+    font-weight: 600;
+    text-align: left;
+}
+
+.differences :is(th, td) {
+    padding: 0.5rem 0.5rem 0.5rem 0;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.differences th {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.differences tbody th span {
+    display: block;
+    color: var(--warning);
+    font-size: 0.75rem;
+}
+
+.differences tr.differs td {
+    color: var(--warning);
+}
+
+.compare {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 2.5rem;
+    margin-top: 1rem;
+}
+
+.compare section > * + * {
+    margin-top: 1rem;
+}
+
+.compare section > h2 + .meta {
+    margin-top: 0;
+}
+
+@media (min-width: 56rem) {
+    .compare {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 @supports (field-sizing: content) {

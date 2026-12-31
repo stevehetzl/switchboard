@@ -68,6 +68,13 @@ export function fakeStoreDatabase() {
 
     const saved = (key, column) => structuredClone(settings.get(key)?.[column] ?? null);
 
+    // What a run's changes are kept under, as the statement says it
+    function scopeOf(sql, runId) {
+        const { ticketId } = runs.get(runId);
+        const own = sql.includes('case when tickets.compared then runs.id else tickets.id end');
+        return own && tickets.get(ticketId).compared ? runId : ticketId;
+    }
+
     // What each side has in line and has done since midnight UTC
     function sides(sql) {
         const midnight = Math.floor(seconds / 86_400) * 86_400_000;
@@ -109,15 +116,42 @@ export function fakeStoreDatabase() {
                 if (!latest) return [];
                 const { side, status, outcome } = latest;
                 const language = sql.includes("review ->> 'language'") ? (latest.review?.language ?? null) : undefined;
-                return [{ id, text, createdAt, side, status, outcome, language }];
+                const both = tickets.get(id).compared
+                    ? [...runs.values()]
+                          .filter((r) => r.ticketId === id)
+                          .sort((a, b) => a.side.localeCompare(b.side))
+                          .map((r) => ({ side: r.side, status: r.status, outcome: r.outcome }))
+                    : null;
+                return [{ id, text, createdAt, side, status, outcome, language, both }];
             });
             return listed.slice(offset, offset + limit);
         }
         if (sql.startsWith('insert into tickets')) {
+            const compared = sql.includes('(text, visitor_id, compared) values ($1, $2, true)');
             const [body, visitorId, addressKey = null] = values;
             const ticket = { id: newId(), text: body, visitorId, addressKey, status: 'open', createdAt: now() };
+            Object.assign(ticket, { compared, savedAt: null });
             tickets.set(ticket.id, ticket);
             return [{ ...ticket }];
+        }
+        if (sql.startsWith('update tickets set saved_at')) {
+            const [id, save] = values;
+            const ticket = tickets.get(id);
+            if (!ticket || (sql.includes('and compared') && !ticket.compared)) return [];
+            if (sql.includes('address_key is null') && ticket.addressKey !== null) return [];
+            ticket.savedAt = save ? (ticket.savedAt ?? now()) : null;
+            return [{ id }];
+        }
+        if (sql.includes('from tickets where compared and saved_at is not null')) {
+            const [limit, offset] = values;
+            return [...tickets.values()]
+                .filter((t) => t.compared && t.savedAt !== null)
+                .sort((a, b) => b.savedAt - a.savedAt || b.id.localeCompare(a.id))
+                .slice(offset, offset + limit)
+                .map(({ id, text, createdAt }) => {
+                    const reviewed = [...runs.values()].find((r) => r.ticketId === id && r.review !== null);
+                    return { id, text, createdAt, language: reviewed?.review.language ?? null };
+                });
         }
         if (sql.startsWith('with opened as')) {
             const [ticketId, side, model] = values;
@@ -200,19 +234,21 @@ export function fakeStoreDatabase() {
             return [{ id: run.id }];
         }
         if (sql.startsWith('select action, order_id')) {
+            const scope = scopeOf(sql, values[0]);
             return changes
-                .filter((change) => change.ticketId === values[0])
+                .filter((change) => change.scope === scope)
                 .map(({ action, orderId, amountCents, at }) => ({ action, orderId, amountCents, at }));
         }
         if (sql.startsWith('insert into order_changes')) {
             const [runId, action, orderId, amountCents] = values;
             const { ticketId } = runs.get(runId);
-            // The primary key and the unique constraint
+            const scope = scopeOf(sql, runId);
+            // The primary key and the unique index
             const taken = changes.some(
-                (c) => (c.runId === runId && c.action === action) || (c.ticketId === ticketId && c.orderId === orderId),
+                (c) => (c.runId === runId && c.action === action) || (c.scope === scope && c.orderId === orderId),
             );
             if (taken && sql.includes('on conflict do nothing')) return [];
-            changes.push({ runId, action, ticketId, orderId, amountCents, at: now() });
+            changes.push({ runId, action, ticketId, scope, orderId, amountCents, at: now() });
             return [{ run_id: runId }];
         }
         if (sql.startsWith('select run_id from order_changes')) {

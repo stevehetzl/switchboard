@@ -157,13 +157,14 @@ test("a change is seen by its own ticket's lookups, and leaves the shop as it wa
     assert.match(run.reply, /the order is cancelled, and \$159 is paid back\.$/);
     const untouched = await shop.findOrder('A1047');
     assert.deepEqual([untouched.status, untouched.refundedCents], ['not_shipped', 0]);
-    const seen = changedOrder(untouched, await store.ticketChanges(run.ticketId));
+    const seen = changedOrder(untouched, await store.runChanges(run.id));
     assert.deepEqual([seen.status, seen.refundedCents], ['cancelled', 15900]);
     assert.ok(seen.cancelledOn);
 
     // Another ticket sees the shop's own order, and can be approved for it too
     const other = await store.createTicket({ text: 'Cancel order A1047.', visitorId: 'another' });
-    assert.deepEqual(await store.ticketChanges(other.id), []);
+    const otherRun = await store.createRun(other.id, { side: 'cloud', model: 'm' });
+    assert.deepEqual(await store.runChanges(otherRun.id), []);
 
     // A later run of the same ticket sees the change, so the policy refuses a second one
     const again = await store.createRun(run.ticketId, { side: 'cloud', model: 'm' });
@@ -199,7 +200,7 @@ test('an edited reply is sent once it passes the check in code', async () => {
     const run = await store.findRun(sent.runId);
     assert.equal(run.reply, `${edited.replace('\r\n', '\n')}\n\n${DONE}`);
     assert.deepEqual([run.proposal.action, run.proposal.amountCents], ['refund', 2800]);
-    assert.deepEqual(await store.ticketChanges(run.ticketId).then((all) => all.map((c) => c.amountCents)), [2800]);
+    assert.deepEqual(await store.runChanges(run.id).then((all) => all.map((c) => c.amountCents)), [2800]);
 });
 
 test('the change step checks an edited reply too', async () => {

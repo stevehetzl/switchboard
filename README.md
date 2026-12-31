@@ -53,6 +53,20 @@ the next ticket, with no deploy.
 The mini counts as online when its worker checked in during the last 2 minutes (`ONLINE_SECONDS` in
 `lib/switch.ts`).
 
+## Comparisons
+
+Signed in, the owner has **Run on both** beside Send: one ticket with two runs, one in the cloud and one
+on the mini, each with the model its side is on and its own saved state. Where the switch points doesn't
+matter. `/comparisons/<id>` shows the two paths next to each other (one under the other on a phone), with
+each run's steps, times, tokens, cost and reply, and what differed: category, order, policy result and
+how it ended. With the mini offline its side waits, and the cloud's goes on.
+
+Each run is approved or declined on its own, and neither sees what was approved for the other.
+
+**Save for visitors** on that page makes the comparison public: it is listed on `/comparisons`, which the
+home page links to, until the owner takes it down. Visitors can only read it. Only a comparison, which
+the owner wrote, can be saved, never a visitor's ticket.
+
 ## The worker on the mini
 
 `scripts/worker.mjs` runs the mini's tickets with Ollama, one at a time. It only calls out: to the
@@ -101,7 +115,7 @@ or the owner; a ticket is decided once (`POST /api/tickets/<id>/decision`).
   the reply by code is sent instead. A decline gets a reply written by code too. No model is asked after
   the decision.
 - The shop's data is shared and stays as it is. A change is a row of `order_changes`, which only the
-  lookups of its own ticket see.
+  lookups of its own ticket see, or of its own run on a comparison.
 - The total time on the page leaves out the wait for the decision.
 
 ## Owner sign-in

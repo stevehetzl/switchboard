@@ -7,23 +7,22 @@ import { logError, needsSetup, openDemo } from '@/lib/demo.ts';
 import { OUTCOME_LABELS, SIDE_LABELS, when } from '@/lib/progress.ts';
 import { readSession, SESSION_COOKIE } from '@/lib/session.ts';
 import { NOT_SET_UP } from '@/lib/setup.ts';
-import type { Listed } from '@/lib/store.ts';
+import type { Listed, Standing } from '@/lib/store.ts';
 import { listTickets } from '@/lib/tickets.ts';
+import { start } from '../start';
 
 export const metadata: Metadata = { title: 'All tickets' };
 
-const SHOWN_CHARACTERS = 120;
-
-// Cut between characters, not through one
-function start(text: string) {
-    const characters = Array.from(text);
-    return characters.length > SHOWN_CHARACTERS ? `${characters.slice(0, SHOWN_CHARACTERS).join('')}…` : text;
-}
-
-function standing({ status, outcome }: Listed) {
+function standing({ status, outcome }: Standing) {
     if (status === 'done' && outcome) return OUTCOME_LABELS[outcome];
     if (status === 'waiting') return OUTCOME_LABELS.needs_approval;
     return status === 'queued' ? 'Waiting to start' : 'Working on it';
+}
+
+// Where the ticket ran and stands: each side's, when it ran on both
+function where(ticket: Listed) {
+    if (!ticket.both) return `${SIDE_LABELS[ticket.side]} · ${standing(ticket)}`;
+    return ticket.both.map((run) => `${SIDE_LABELS[run.side]}: ${standing(run)}`).join(' · ');
 }
 
 async function read(session: string, page: number) {
@@ -55,11 +54,14 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
                     <ul className="tickets">
                         {listed.tickets.map((ticket) => (
                             <li key={ticket.id}>
-                                <Link href={`/tickets/${ticket.id}`} lang={ticket.language}>
+                                <Link
+                                    href={`/${ticket.both ? 'comparisons' : 'tickets'}/${ticket.id}`}
+                                    lang={ticket.language}
+                                >
                                     {start(ticket.text)}
                                 </Link>
                                 <p className="meta">
-                                    {when(ticket.createdAt)} · {SIDE_LABELS[ticket.side]} · {standing(ticket)}
+                                    {when(ticket.createdAt)} · {where(ticket)}
                                 </p>
                             </li>
                         ))}

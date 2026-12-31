@@ -1,5 +1,6 @@
-// The changes to orders that were approved. They belong to one ticket and lie over the shop's own data,
-// which everyone shares and nothing changes: only that ticket's lookups see them.
+// The changes to orders that were approved. They belong to one ticket, or to one of its runs when it
+// runs on both sides, and lie over the shop's own data, which everyone shares and nothing changes: only
+// that ticket's or run's lookups see them.
 import type { Order, Shop } from './shop.ts';
 
 export type Action = 'refund' | 'cancel';

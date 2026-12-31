@@ -56,7 +56,7 @@ export async function carryOut(claimed: Claimed, dependencies: RunDependencies):
             ...graphDependencies,
             model: signal ? untilStopped(dependencies.model, run.id, signal) : dependencies.model,
             uncounted,
-            shop: ticketShop(shop, () => store.ticketChanges(run.ticketId)),
+            shop: ticketShop(shop, () => store.runChanges(run.id)),
             changes: {
                 made: (action) => store.hasChange(run.id, action),
                 make: (change) => store.makeChange(lease, change),

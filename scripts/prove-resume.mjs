@@ -109,7 +109,7 @@ async function prove() {
         const names = done.steps.map((step) => step.name);
         assert.deepEqual(names, [...asked, 'change']);
         assert.deepEqual(done.steps.slice(0, asked.length), waiting.steps);
-        const changes = await store.ticketChanges(ticket.id);
+        const changes = await store.runChanges(run.id);
         assert.deepEqual(
             changes.map(({ action, orderId, amountCents }) => ({ action, orderId, amountCents })),
             [proposed],
