@@ -97,6 +97,11 @@ test('a ticket that does not ask about the address is not given the address page
         ['shipping', 'A1041', 'Has order A1041 shipped?'],
         ['account', null, 'How do I change the email address on my account?'],
         ['other', null, '¿Cómo cambio la dirección de correo de mi cuenta?'],
+        ['shipping', null, 'Où est mon colis ? Écrivez à mon adresse e-mail.'],
+        ['shipping', null, 'Dov’è il mio pacco? Il mio indirizzo di posta elettronica è cambiato.'],
+        ['shipping', null, 'Onde está o meu pacote? Este é o meu endereço de e-mail.'],
+        ['shipping', null, '¿Dónde está mi paquete? Tengo dos direcciones de correo.'],
+        ['shipping', null, '¿Dónde está mi paquete? Esta es mi dirección email.'],
     ];
     for (const [category, orderId, ticket] of cases) {
         const script = { sort: sorted(category, orderId), drafts: ['A reply.'], checks: [pass] };
