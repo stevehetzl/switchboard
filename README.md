@@ -1,20 +1,124 @@
 # switchboard
 
-A LangGraph support agent for a made-up shop that runs in the cloud or on a Mac mini at the flip of a switch
+Switchboard is a support agent for a made-up home goods shop, built with [LangGraph](https://langchain-ai.github.io/langgraphjs/), whose models run in the cloud or on a Mac mini at the flip of a switch. You send it a ticket and watch it move through the graph, with where it ran, how long it took and what it cost.
 
-A [Next.js](https://nextjs.org) app (App Router, TypeScript).
+**Try it: <https://switchboard.stevehetzel.com>**
+
+Everything in the shop is made up: the customers, the orders, the products and the help pages (`data/`). Nothing is sent by email and no money moves.
+
+## How it works
+
+### The parts
+
+```mermaid
+flowchart TB
+    accTitle: The parts of Switchboard
+    accDescr: The browser talks to the site on Vercel, which runs cloud tickets with OpenRouter. The worker on the Mac mini runs mini tickets with Ollama. Both use one Postgres database. The site and the worker reach each other through a small table in InvokeDB.
+    browser["Browser"] --> site["Site on Vercel<br/>(Next.js), runs<br/>cloud tickets"]
+    site --> openrouter["OpenRouter"]
+    site <--> db[("Postgres on Neon<br/>queue, switch, shop,<br/>results, graph state")]
+    site <-->|"rings, reads check-ins"| bell["InvokeDB table"]
+    subgraph mini["Mac mini"]
+        worker["Worker under pm2"] --> ollama["Ollama"]
+    end
+    worker <--> db
+    worker <-->|"listens, checks in"| bell
+```
+
+Nothing at home is open to the internet: the worker only calls out. The graph is in `lib/graph/` and knows nothing about where it runs; the model client, the shop, the clock and the checkpointer are passed in.
+
+### A ticket's path
+
+```mermaid
+flowchart TB
+    accTitle: A ticket's path through the graph
+    accDescr: Code reads the ticket for danger words and order changes. A model sorts it. Code looks up the facts and applies the refund policy. A model writes a draft, which code and then a model check. It ends with a reply, with a pause for approval followed by the change and a reply, or with a person.
+    start(["Ticket"]) --> rules["Rules (code)"]
+    rules --> sort["Sort (model)"]
+    sort --> lookup["Look up (code)"]
+    lookup --> policy["Policy (code)"]
+    policy --> draft["Draft (model)"]
+    draft --> check["Check (code, then model)"]
+    check -->|"failed once"| draft
+    check -->|"passed"| reply(["Reply"])
+    check -->|"passed, and a change<br/>is proposed"| pause["Pause for approval"]
+    pause -->|"approved or declined"| change["Change (code)"]
+    change --> reply
+    rules -->|"danger word or<br/>order change"| person(["A person"])
+    sort -->|"needs a person"| person
+    policy -->|"needs a person"| person
+    check -->|"failed twice"| person
+    change -->|"needs a person"| person
+```
+
+A model call that fails also sends the ticket to a person.
+
+### The switch
+
+```mermaid
+flowchart TB
+    accTitle: What the switch does with a new ticket
+    accDescr: On Cloud the site runs a new ticket itself with OpenRouter. On Mini the ticket waits in the database, the site rings InvokeDB, and the worker on the mini claims the ticket and runs it with Ollama.
+    ticket(["New ticket"]) --> switch{"Switch"}
+    switch -->|"Cloud (default)"| cloud["The site runs it<br/>with OpenRouter"]
+    switch -->|"Mini"| queue["It waits in the database,<br/>and the site rings InvokeDB"]
+    queue --> worker["The worker claims it<br/>and runs it with Ollama"]
+```
+
+Only the owner can change the switch. A ticket keeps the side and model it started with.
+
+## What is code and what is a model
+
+A model does three things: it **sorts** the ticket, **writes** the draft, and **helps check** it after code has.
+
+Plain code does the rest. It catches danger words and requests to change an order's address or items before any model runs, looks things up, applies the refund policy, reads how much a refund is for, makes an approved change, and writes the holding reply and the replies after a decision, in English and Spanish. A model never decides about money: nothing it returns can raise, approve or carry out a refund.
+
+## What has been measured
+
+**The test set** is 40 made-up tickets, 20 plain and 20 hard (`evals/tickets.json`). No score for it is recorded in this repo, so none is given here.
+
+**The sample tickets** (`data/sample-tickets.json`, 10 of them) were run once on each side on **2026-12-29**, with `qwen/qwen3.5-9b` on OpenRouter and `qwen3.5:9b` on the mini ([#7](https://github.com/stevehetzl/switchboard/issues/7)):
+
+| | Cloud | Mini |
+| --- | --- | --- |
+| Seconds for the ten, added up | 45 | 210 |
+| Model cost for the ten | $0.0009 | $0 |
+| Amounts and policy decisions | right | right |
+| Sent to a person only because of the check | 4 | 0 |
+| Requests to change an address that were missed | 0 | 1 |
+
+The cloud tickets ran at the same time, the mini's one after another. Changes were made afterwards for the check on the cloud side ([#31](https://github.com/stevehetzl/switchboard/issues/31)), the missed address change ([#32](https://github.com/stevehetzl/switchboard/issues/32)) and replies that asked for what the customer had already given ([#33](https://github.com/stevehetzl/switchboard/issues/33)). No later run is recorded here.
+
+## Run it
+
+You need Node 24 (`.nvmrc`), a Postgres database and an [OpenRouter](https://openrouter.ai) key. Put the settings in `.env.local`, which git ignores, or in Vercel.
+
+| Variable | What it is |
+| --- | --- |
+| `DATABASE_URL` | The Postgres database |
+| `OPENROUTER_API_KEY` | The key for OpenRouter, for the cloud side |
+| `VISITOR_SECRET` | A long random string (`openssl rand -hex 32`). It signs the visitor's cookie and keys the hash of their address. Changing it hides earlier tickets from those who sent them |
+| `INVOKEDB_API_KEY` | For the mini: see [The worker on the mini](#the-worker-on-the-mini) |
+| `INVOKEDB_BASE` | Optional: another address than `https://api.invokedb.com` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET`, `OWNER_GITHUB_ID` | For the owner: see [Owner sign-in](#owner-sign-in) |
+| `CLOUD_MODEL` | Optional: the model on OpenRouter, until the owner picks one on the switch |
+| `MINI_MODEL` | Optional: the model on Ollama, likewise |
+| `OLLAMA_URL` | Optional: Ollama's OpenAI-compatible address (default `http://localhost:11434/v1`) |
+
+The site needs the first three. Without them it says that the demo isn't set up yet.
 
 ```sh
 npm install
+npm run db:setup # make the database ready (see Database)
 npm run dev      # http://localhost:3000
 npm run lint
 npm test         # node:test, in test/
 npm run build
 ```
 
-The site's title, and the description that search engines read, are in `site.json`; the home page's words are in `app/page.tsx`. CI (`.github/workflows/ci.yml`)
-runs lint, the tests and the build on every pull request, with the Node version in `.nvmrc`.
-How changes are made here: `AGENTS.md`.
+More commands are under [The support graph](#the-support-graph) (run one ticket), [Scoring a model](#scoring-a-model), [Database](#database), [Models](#models) and [The worker on the mini](#the-worker-on-the-mini).
+
+The site's title, and the description that search engines read, are in `site.json`; the home page's words are in `app/page.tsx`. CI (`.github/workflows/ci.yml`) runs lint, the tests and the build on every pull request, with the Node version in `.nvmrc`. How changes are made here: `AGENTS.md`.
 
 ## The ticket page
 
@@ -24,13 +128,8 @@ runs in the route's own function after it has answered. A run that was interrupt
 when its page asks for progress, once its lease has ended. A mini ticket waits for the worker on the
 mini (below).
 
-It needs a database that was made ready (below) and three settings, in `.env.local` or in Vercel.
-Without them the page says that the demo isn't set up yet.
-
-- `DATABASE_URL`: the Postgres database.
-- `OPENROUTER_API_KEY`: the key for OpenRouter.
-- `VISITOR_SECRET`: a long random string (`openssl rand -hex 32`). It signs the visitor's cookie and
-  keys the hash of their address. Changing it hides earlier tickets from those who sent them.
+It needs a database that was made ready (below) and the first three settings under
+[Run it](#run-it).
 
 A visitor sees only the tickets sent with their cookie (the owner sees all of them, below). The
 limits are in `lib/limits.ts`: 1,000 characters a ticket, 10 tickets an hour from one address and 100
@@ -225,13 +324,9 @@ node --env-file-if-exists=.env.local scripts/prove-resume.mjs
 
 ## Models
 
-`lib/model.ts` calls OpenRouter for the cloud and Ollama for the mini. Its settings are environment
-variables; all but the key have a default:
-
-- `OPENROUTER_API_KEY`: the key for OpenRouter. The cloud side needs it.
-- `CLOUD_MODEL`: the model on OpenRouter, for the site until the owner picks one on the switch.
-- `OLLAMA_URL`: Ollama's OpenAI-compatible address (default `http://localhost:11434/v1`).
-- `MINI_MODEL`: the model on Ollama, likewise.
+`lib/model.ts` calls OpenRouter for the cloud and Ollama for the mini. Its settings are
+`OPENROUTER_API_KEY`, `CLOUD_MODEL`, `OLLAMA_URL` and `MINI_MODEL` (see [Run it](#run-it)); all but
+the key have a default.
 
 To try one, send it a line (the settings can sit in `.env.local`, which git ignores):
 
