@@ -1,5 +1,5 @@
 // Takes the owner's change to the switch: where new tickets run, and the models
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { logError, needsSetup, openDemo } from '@/lib/demo.ts';
 import { changeSwitch } from '@/lib/panel.ts';
@@ -21,6 +21,8 @@ export async function POST(request: NextRequest) {
             change: await request.json().catch(() => null),
         });
         if (changed.status !== 200) return refuse(changed.status, changed.error);
+        // The mini's worker may have to have another model ready
+        after(() => demo.mini?.ring());
         return NextResponse.json({});
     } catch (error) {
         logError('The switch could not be changed', error);

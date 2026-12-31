@@ -23,6 +23,8 @@ Decided by the owner:
   with thinking off. Requests to OpenRouter always send `data_collection: "deny"`.
 - **One Postgres database**, on Neon, holds the queue, the switch, the shop, the results and LangGraph's
   saved state. Use plain Postgres and nothing specific to Neon.
+- **The mini's worker is told of its work through InvokeDB**, a small table that the site rings in and the
+  worker checks in to (`lib/bell.ts`), so that the database can sleep. Never poll the database.
 - **The switch** is Cloud (the default) or Mini. Only the signed-in owner changes it. A ticket keeps
   the side and model it started with.
 - **Money or a change to an order pauses for approval.** Visitors approve or decline on their own tickets;
@@ -43,6 +45,8 @@ Decided by the owner:
 Chosen while building, and not yet confirmed by the owner:
 
 - **The mini is online** when it checked in during the last 2 minutes.
+- **A mini ticket whose model is no longer in Ollama** waits in line, and its page says that the mini isn't
+  ready. It isn't moved to another model. One that was decided needs no model and goes on.
 - **Code takes a ticket for Spanish** only with a sign that French, Portuguese and Italian don't have (a
   word, a letter or an ending), or with a Spanish danger word or order change and nothing that reads as
   another language. A ticket that could be either is answered in English, a short Spanish one among them.

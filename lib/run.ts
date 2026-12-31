@@ -13,6 +13,14 @@ import type { Claimed, Store } from './store.ts';
 
 export const LEASE_SECONDS = 60;
 
+// The worker is stopping, and gave the run back
+export class Stopped extends Error {
+    constructor(runId: string) {
+        super(`Run ${runId} was given back`);
+        this.name = 'Stopped';
+    }
+}
+
 export interface RunDependencies {
     store: Store;
     // The model of the run's side and name
@@ -22,13 +30,23 @@ export interface RunDependencies {
     // For this claim's lease: leasedCheckpointer(db, claimed.lease)
     checkpointer: BaseCheckpointSaver;
     leaseSeconds?: number;
+    // Once it is aborted no model is asked any more, and the run is given back if it needs one
+    signal?: AbortSignal;
 }
+
+// A call that is under way is let finish, so what it uses is counted and its step is saved
+const untilStopped = (model: ModelClient, runId: string, signal: AbortSignal): ModelClient => ({
+    complete: ((request: Parameters<ModelClient['complete']>[0]) => {
+        if (signal.aborted) return Promise.reject(new Stopped(runId));
+        return model.complete(request);
+    }) as ModelClient['complete'],
+});
 
 const isPaused = (saved: StateSnapshot) => saved.tasks.some((task) => task.interrupts.length > 0);
 
 export async function carryOut(claimed: Claimed, dependencies: RunDependencies): Promise<TicketState> {
     const { run, text, lease, stopped } = claimed;
-    const { store, shop, leaseSeconds = LEASE_SECONDS, ...graphDependencies } = dependencies;
+    const { store, shop, leaseSeconds = LEASE_SECONDS, signal, ...graphDependencies } = dependencies;
     // A renewal that fails is tried again at the next one. A lease that is lost stops the run at its
     // next write.
     const renewal = setInterval(() => store.renew(lease, leaseSeconds).catch(() => {}), (leaseSeconds * 1000) / 3);
@@ -36,6 +54,7 @@ export async function carryOut(claimed: Claimed, dependencies: RunDependencies):
         const uncounted = new Set<string>();
         const graph = createSupportGraph({
             ...graphDependencies,
+            model: signal ? untilStopped(dependencies.model, run.id, signal) : dependencies.model,
             uncounted,
             shop: ticketShop(shop, () => store.ticketChanges(run.ticketId)),
             changes: {
@@ -74,6 +93,11 @@ export async function carryOut(claimed: Claimed, dependencies: RunDependencies):
         const written = isPaused(last) ? await store.pause(lease, ending) : await store.finish(lease, ending);
         if (!written) throw new LeaseLost(run.id);
         return state;
+    } catch (error) {
+        if (!(error instanceof Stopped)) throw error;
+        // The steps are in the graph's saved state, and the next worker carries on from there
+        if (!(await store.release(lease))) throw new LeaseLost(run.id);
+        throw error;
     } finally {
         clearInterval(renewal);
     }

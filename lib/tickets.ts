@@ -2,6 +2,7 @@
 // take their decision on it, and work on its run. It knows nothing of Next.js or Vercel: the routes call it.
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import type { AuthConfig } from './auth.ts';
+import type { Mini } from './bell.ts';
 import { checkReply } from './graph/check.ts';
 import type { Approval } from './graph/index.ts';
 import { readTicket } from './graph/rules.ts';
@@ -23,6 +24,8 @@ export interface Tickets {
     models: Record<Side, string>;
     // The owner's sign-in. Without it nobody is the owner.
     auth?: AuthConfig | null;
+    // The way to the mini's worker. Without it the mini is offline.
+    mini?: Mini;
 }
 
 // Checked on the server for every request
@@ -30,12 +33,12 @@ export const isOwner = ({ auth }: Pick<Tickets, 'auth'>, session: string | undef
 
 export type Sent =
     // `cookie` is set for a visitor who had none that holds
-    { status: 201; id: string; runId: string; cookie: string | undefined } | { status: 400 | 429; error: string };
+    { status: 201; id: string; runId: string; side: Side; cookie: string | undefined } | { status: 400 | 429; error: string };
 
 // The switch as it stands, with the database's time as its clock
 export async function currentSwitch({ store, models }: Pick<Tickets, 'store' | 'models'>) {
-    const { stored, checkIn, now } = await store.readSwitch();
-    return { settings: readSettings(stored, models), checkIn, clock: () => now };
+    const { stored, now } = await store.readSwitch();
+    return { settings: readSettings(stored, models), clock: () => now };
 }
 
 // `cookie` is the visitor's and `session` the owner's
@@ -59,7 +62,7 @@ export async function sendTicket(
         ? await store.addOwnerTicket(sending)
         : await store.addVisitorTicket({ ...sending, addressKey: addressKey(address, secret) }, LIMITS);
     if ('limit' in added) return { status: 429, error: LIMIT_MESSAGES[added.limit] };
-    return { status: 201, id: added.ticket.id, runId: added.run.id, cookie: made?.cookie };
+    return { status: 201, id: added.ticket.id, runId: added.run.id, side, cookie: made?.cookie };
 }
 
 // The run's, once it has paused or ended. Until then, what code reads, as the graph starts with.
@@ -94,19 +97,22 @@ function viewOf(ticket: Ticket, run: Run, miniAway: TicketView['miniAway']): Tic
 }
 
 // Why a run waits for the mini, if it does: offline, or not ready to start on it
-async function miniAwayFrom(store: Store, run: Run): Promise<TicketView['miniAway']> {
+async function miniAwayFrom({ store, mini }: Pick<Tickets, 'store' | 'mini'>, run: Run): Promise<TicketView['miniAway']> {
     if (run.side !== 'mini' || (run.status !== 'queued' && run.status !== 'running')) return null;
-    const { checkIn, now } = await store.readSwitch();
+    const [{ now }, checkIn] = await Promise.all([store.readSwitch(), mini?.checkIn() ?? null]);
     const state = miniState(checkIn, () => now);
     // A run that a worker is on doesn't wait for the worker to be ready. Once its lease has ended, none is.
     const onIt = run.status === 'running' && run.leaseUntil !== null && run.leaseUntil > now;
-    return state === 'offline' || (state === 'not_ready' && !onIt) ? state : null;
+    if (state === 'offline') return state;
+    // The worker leaves a run in line whose model is gone, unless it was decided: then it needs none
+    const lacking = !run.approval && !checkIn!.models.includes(run.model);
+    return !onIt && (state === 'not_ready' || lacking) ? 'not_ready' : null;
 }
 
 // The ticket with its latest run, for the visitor who sent it or for the owner. Undefined when there is
 // no such ticket, and the same when it is someone else's. `own` says whether it was sent with `cookie`.
 export async function findTicket(
-    tickets: Pick<Tickets, 'store' | 'secret' | 'auth'>,
+    tickets: Pick<Tickets, 'store' | 'secret' | 'auth' | 'mini'>,
     cookie: string | undefined,
     id: string,
     session?: string,
@@ -120,7 +126,7 @@ export async function findTicket(
     const own = ticket.visitorId === visitor;
     if (!own && !owner) return undefined;
     const run = (await store.ticketRuns(ticket.id)).at(-1);
-    return run && { view: viewOf(ticket, run, await miniAwayFrom(store, run)), run, own };
+    return run && { view: viewOf(ticket, run, await miniAwayFrom(tickets, run)), run, own };
 }
 
 export type Decided = { status: 202; runId: string; side: Side } | { status: 400 | 404 | 409; error: string };
@@ -138,7 +144,7 @@ export interface Deciding {
 // puts the run back in the queue. Only the decision and an edited reply are taken: the action and the
 // amount are the ones the run saved.
 export async function decideTicket(
-    tickets: Pick<Tickets, 'store' | 'secret' | 'auth'>,
+    tickets: Pick<Tickets, 'store' | 'secret' | 'auth' | 'mini'>,
     { cookie, session, id, decision, reply }: Deciding,
 ): Promise<Decided> {
     const found = await findTicket(tickets, cookie, id, session);
@@ -206,4 +212,11 @@ export async function pickUp(worker: Worker, runId: string): Promise<void> {
         model: worker.model(claimed.run),
         checkpointer: worker.checkpointer(claimed.lease),
     });
+}
+
+// Sees to a run that was just put in the queue: the web side works on a cloud run itself, and rings for
+// the mini's worker
+export async function startRun({ worker, mini }: { worker: Worker; mini?: Mini }, runId: string, side: Side): Promise<void> {
+    if (side === 'cloud') await pickUp(worker, runId);
+    else await mini?.ring();
 }

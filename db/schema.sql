@@ -112,9 +112,8 @@ create table if not exists order_changes (
     unique (ticket_id, order_id)
 );
 
--- The switch and the mini's check-in, one row each:
+-- The switch, one row. The mini's check-in is not here: it is in InvokeDB (lib/bell.ts).
 -- 'switch': { "mode": "cloud" | "mini", "cloud": { "model": "…", "models": ["…"] }, "mini": { … } }
--- 'mini_checkin': { "ready": true, "busy": false }, where `updated_at` is the time of the check-in
 create table if not exists settings (
     key text primary key,
     value jsonb not null,

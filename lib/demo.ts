@@ -1,6 +1,7 @@
 // What the web side is given, made from the environment: the store, the secret and
 // a worker over the real database and models.
 import { readAuthConfig } from './auth.ts';
+import { BellError, miniOver, openBell } from './bell.ts';
 import { leasedCheckpointer } from './checkpointer.ts';
 import { DatabaseError, openDatabase } from './db.ts';
 import { createModel, sideSettings } from './model.ts';
@@ -18,11 +19,13 @@ function create(env: Env): Demo {
     const store = createStore(db);
     const settings = sideSettings('cloud', env);
     const clock = () => new Date();
+    const bell = openBell(env);
     return {
         store,
         secret: env.VISITOR_SECRET!.trim(),
         models: { cloud: settings.model, mini: sideSettings('mini', env).model },
         auth: readAuthConfig(env),
+        mini: bell && miniOver(bell, logError),
         worker: {
             store,
             clock,
@@ -45,9 +48,13 @@ export function openDemo(env: Env = process.env): Demo | undefined {
 export const needsSetup = (error: unknown) =>
     error instanceof DatabaseError && (error.code === '42P01' || error.code === '42703');
 
-// For the log. Only a database error's message is known to hold no key or connection string.
+// For the log. Only these errors' messages are known to hold no key or connection string.
 export function logError(what: string, error: unknown): void {
     const said =
-        error instanceof DatabaseError ? error.message : error instanceof Error ? error.name : 'an unknown error';
+        error instanceof DatabaseError || error instanceof BellError
+            ? error.message
+            : error instanceof Error
+              ? error.name
+              : 'an unknown error';
     console.error(`${what}: ${said}`);
 }

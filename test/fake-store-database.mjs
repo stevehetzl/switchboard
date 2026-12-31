@@ -1,6 +1,8 @@
 // A stand-in for the database that answers the store's statements from memory, with a clock the test
 // moves. A condition on a lease is applied only if the statement has it, so that a statement that
 // lost one lets through what the test expects to be refused.
+import { readCheckIn } from '../lib/switch.ts';
+
 export function fakeStoreDatabase() {
     const tickets = new Map();
     const runs = new Map();
@@ -9,6 +11,7 @@ export function fakeStoreDatabase() {
     // The settings table: key to { value, updatedAt }
     const settings = new Map();
     const log = [];
+    let checkedIn = null;
     let seconds = 0;
     let ids = 0;
     const newId = () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`;
@@ -88,9 +91,7 @@ export function fakeStoreDatabase() {
         if (sql.startsWith('select pg_advisory_xact_lock')) return [];
         if (sql.startsWith('select count(*)::int as "day"')) return [sent(sql, values)];
         if (sql.startsWith('select now() as "now"')) {
-            const checkIn = saved('mini_checkin', 'value');
-            const checkedInAt = saved('mini_checkin', 'updatedAt');
-            return [{ now: now(), stored: saved('switch', 'value'), checkIn, checkedInAt }];
+            return [{ now: now(), stored: saved('switch', 'value') }];
         }
         if (sql === "select value from settings where key = 'switch'") {
             return settings.has('switch') ? [{ value: saved('switch', 'value') }] : [];
@@ -134,13 +135,15 @@ export function fakeStoreDatabase() {
             return [...runs.values()].filter((r) => r.ticketId === values[0]).map(shown);
         }
         if (sql.startsWith("update runs set status = 'running'")) {
-            const [holder, leaseSeconds, side, runId] = values;
+            const [holder, leaseSeconds, side, runId, models] = values;
             // In the order they were added, which is the oldest first
             const run = [...runs.values()].find(
                 (r) =>
                     (r.status === 'queued' || (r.status === 'running' && sql.includes('lease_until <= now()') && ended(r))) &&
                     (side === null || r.side === side) &&
-                    (runId === null || r.id === runId),
+                    (runId === null || r.id === runId) &&
+                    (models === null || !sql.includes('model = any($5)') || models.includes(r.model) ||
+                        (sql.includes('approval is not null') && r.approval !== null)),
             );
             if (!run) return [];
             Object.assign(run, { status: 'running', leaseHolder: holder, token: newId() });
@@ -249,8 +252,10 @@ export function fakeStoreDatabase() {
         query,
         // The mini's worker checks in, or did `ago` seconds ago
         checkIn(value, ago = 0) {
-            settings.set('mini_checkin', { value, updatedAt: new Date((seconds - ago) * 1000) });
+            checkedIn = readCheckIn(value, new Date((seconds - ago) * 1000));
         },
+        // What the web side is given for the mini
+        mini: { checkIn: async () => checkedIn, ring: async () => void log.push('ring') },
         connect: async () => ({ query, release: () => log.push('release') }),
         end: async () => {},
         pass(more) {

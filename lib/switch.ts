@@ -18,11 +18,13 @@ export interface Settings {
     mini: SideModels;
 }
 
-// What the mini's worker last said, and when, by the database's clock
+// What the mini's worker last said, and when, by its own clock
 export interface CheckIn {
     at: Date;
     ready: boolean;
     busy: boolean;
+    // The models that Ollama has there
+    models: string[];
 }
 
 // How old a check-in may be for the mini to count as online. The worker has to check in more often than
@@ -94,8 +96,9 @@ export function readSettings(stored: unknown, defaults: Record<Side, string>): S
 // A check-in as it is stored. Null when there is none. What it doesn't say counts against the mini.
 export function readCheckIn(stored: unknown, at: Date | null): CheckIn | null {
     if (!at) return null;
-    const { ready, busy } = record(stored);
-    return { at, ready: ready === true, busy: busy !== false };
+    const { ready, busy, models } = record(stored);
+    const names = Array.isArray(models) ? models.filter((name): name is string => typeof name === 'string') : [];
+    return { at, ready: ready === true, busy: busy !== false, models: names };
 }
 
 export const SWITCH_MESSAGES = {

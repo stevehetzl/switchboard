@@ -1,12 +1,12 @@
 // Takes the decision on a proposed action from the visitor who sent the ticket or from the owner, answers
-// at once and carries on with a cloud run after the answer
+// at once and carries on with a cloud run, or rings for the mini, after the answer
 import { after, NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { logError, needsSetup, openDemo } from '@/lib/demo.ts';
 import { DECISION_MESSAGES } from '@/lib/limits.ts';
 import { SESSION_COOKIE } from '@/lib/session.ts';
 import { NOT_SET_UP } from '@/lib/setup.ts';
-import { decideTicket, pickUp } from '@/lib/tickets.ts';
+import { decideTicket, startRun } from '@/lib/tickets.ts';
 import { sameOrigin, VISITOR_COOKIE } from '@/lib/visitor.ts';
 
 export const maxDuration = 300;
@@ -32,10 +32,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         });
         if (decided.status !== 202) return refuse(decided.status, decided.error);
         const { runId, side } = decided;
-        // A mini run is the worker's
-        if (side === 'cloud') {
-            after(() => pickUp(demo.worker, runId).catch((error) => logError(`Run ${runId} stopped`, error)));
-        }
+        after(() => startRun(demo, runId, side).catch((error) => logError(`Run ${runId} stopped`, error)));
         return NextResponse.json({}, { status: 202 });
     } catch (error) {
         logError('A decision could not be taken', error);
