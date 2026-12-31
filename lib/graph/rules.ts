@@ -83,9 +83,9 @@ const CAMBIAR =String.raw`(?:cambi(?:a\w*|e[ns]?|o)|modifi[cq]\w+|corr(?:eg|ig|i
 
 // A word for such an address, whether or not a change is asked for. French, Italian and Portuguese too:
 // a word too many only adds a help page to the facts.
-const NOT_POSTAL = String.raw`(?! (?:(?:de |del |di )?(?:(?:e-?mail|mail|correo|correio|courriel|messagerie|posta|ip|web)\b|courrier electroni)|electroni|elettronic|eletronic))`;
+const NOT_POSTAL = String.raw`(?! (?:(?:de |del |di )?(?:(?:e-?mail|mail|correo|correio|courriel|messagerie|posta|ip|web)s?\b|courriers? electroni)|electroni|elettronic|eletronic))`;
 const ADDRESS_WORD = new RegExp(
-    String.raw`\b(?:${ADDRESS}|(?:${DIRECCION}|(?:direcciones|adresse|indirizzo|endereco)\b)${NOT_POSTAL})`,
+    String.raw`\b(?:${ADDRESS}|(?:${DIRECCION}|(?:direcciones|domicilios|adresses?|indirizz[oi]|enderecos?)\b)${NOT_POSTAL})`,
 );
 
 const ADDRESS_CHANGES = {

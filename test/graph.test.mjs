@@ -102,6 +102,7 @@ test('a ticket that does not ask about the address is not given the address page
         ['shipping', null, 'Onde está o meu pacote? Este é o meu endereço de e-mail.'],
         ['shipping', null, '¿Dónde está mi paquete? Tengo dos direcciones de correo.'],
         ['shipping', null, '¿Dónde está mi paquete? Esta es mi dirección email.'],
+        ['shipping', null, 'Où est mon colis ? Écrivez à une de mes adresses emails.'],
     ];
     for (const [category, orderId, ticket] of cases) {
         const script = { sort: sorted(category, orderId), drafts: ['A reply.'], checks: [pass] };
@@ -117,6 +118,10 @@ test('a ticket that asks about the address is given the address page', async () 
         ['other', 'How do I change my address?'],
         ['shipping', '¿Se puede cambiar la dirección de entrega?'],
         ['shipping', 'Comment puis-je changer mon adresse ?'],
+        ['shipping', 'Livrez-vous à plusieurs adresses ?'],
+        ['shipping', 'Posso avere due indirizzi di consegna?'],
+        ['shipping', 'Vocês entregam em dois endereços?'],
+        ['shipping', '¿Entregan en dos domicilios?'],
     ];
     for (const [category, ticket] of cases) {
         const script = { sort: sorted(category, null), drafts: ['A reply.'], checks: [pass] };
