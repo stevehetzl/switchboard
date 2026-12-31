@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MemorySaver } from '@langchain/langgraph';
 import tickets from '../data/sample-tickets.json' with { type: 'json' };
 import { createSupportGraph, HOLDING_REPLY } from '../lib/graph/index.ts';
-import { CHECK_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
+import { CHECK_SCHEMA, OTHER_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
 import { createModel, ModelError, sideSettings } from '../lib/model.ts';
 import { decide } from '../lib/policy.ts';
 import { createFileShop } from '../lib/shop.ts';
@@ -17,13 +17,15 @@ const pass = { problem: null, ok: true };
 const usage = { side: 'mini', model: 'fake', ms: 1, tokensIn: 10, tokensOut: 5, costUsd: 0 };
 
 // Answers each kind of call from its own list, and keeps what it was asked. An Error is thrown.
-function fakeModel({ sort, drafts = [], checks = [] } = {}) {
+// Unless a script says otherwise, a refund of a part is for nothing else too.
+function fakeModel({ sort, other = { other: false }, drafts = [], checks = [] } = {}) {
     const calls = [];
-    const queues = { sort: sort === undefined ? [] : [sort], draft: [...drafts], check: [...checks] };
+    const queues = { sort: sort === undefined ? [] : [sort], other: [other], draft: [...drafts], check: [...checks] };
     return {
         calls,
         async complete({ messages, schema }) {
-            const kind = schema === SORT_SCHEMA ? 'sort' : schema === CHECK_SCHEMA ? 'check' : 'draft';
+            const kinds = new Map([[SORT_SCHEMA, 'sort'], [OTHER_SCHEMA, 'other'], [CHECK_SCHEMA, 'check']]);
+            const kind = kinds.get(schema) ?? 'draft';
             calls.push({ kind, system: messages[0].content, user: messages[1].content });
             const answer = queues[kind].shift();
             assert.notEqual(answer, undefined, `an unexpected ${kind} call`);
@@ -125,7 +127,7 @@ test('a refund the policy refuses is replied with no proposed action', async () 
 
 test('a request for one item of several proposes a refund of that item only', async () => {
     const reply = 'A refund of $14 is possible for order A1042. It waits for approval.';
-    const { state, model } = await run('Please refund one of the two mugs from A1042.', {
+    const { state, model, kinds } = await run('Please refund one of the two mugs from A1042.', {
         sort: sorted('refund', 'A1042'),
         drafts: [reply],
         checks: [pass],
@@ -133,9 +135,47 @@ test('a request for one item of several proposes a refund of that item only', as
     assert.equal(state.outcome, 'needs_approval');
     const { reason } = state.decision;
     assert.deepEqual(state.proposal, { action: 'refund', orderId: 'A1042', amountCents: 1400, reason });
-    assert.match(model.calls[1].system, /part of the order only: 1 x Stoneware mug\./);
-    assert.match(model.calls[1].system, /Policy: a refund of \$14 is allowed\./);
+    assert.deepEqual(kinds, ['sort', 'other', 'draft', 'check']);
+    assert.match(model.calls[2].system, /part of the order only: 1 x Stoneware mug\./);
+    assert.match(model.calls[2].system, /Policy: a refund of \$14 is allowed\./);
     assert.match(state.steps[3].result, /^Refund allowed, \$14 paid back for 1 x Stoneware mug\. /);
+});
+
+test('a model that sees a further thing in a refund of a part sends it to a person', async () => {
+    const ticket = 'Please refund the mug from A1022. Same for the lid.';
+    const sort = sorted('refund', 'A1022');
+    const { state, model, kinds } = await run(ticket, { sort, other: { other: true } });
+    assert.equal(state.outcome, 'person');
+    assert.equal(state.proposal, null);
+    assert.equal(state.reply, HOLDING_REPLY.en);
+    assert.deepEqual(kinds, ['sort', 'other']);
+    const { system, user } = model.calls[1];
+    assert.match(system, /The order has: 1 x Narrow oak bookcase, 1 x Stoneware mug\./);
+    assert.match(system, /about to refund this: 1 x Stoneware mug\./);
+    assert.ok(!system.includes('Same for the lid'));
+    assert.equal(user, `Ticket: ${JSON.stringify(ticket)}`);
+    const policy = state.steps.find((step) => step.name === 'policy');
+    assert.match(policy.result, /may ask for more than 1 x Stoneware mug/);
+    assert.equal(policy.call.model, 'fake');
+    assert.deepEqual(policy.decided, { outcome: 'needs_person', amountCents: 0 });
+
+    // No clear answer does the same
+    const failure = new ModelError('timeout', 'mini', 'no answer');
+    for (const other of [{}, { other: 'false' }, { other: null }, null, failure]) {
+        const unclear = await run(ticket, { sort, other });
+        assert.equal(unclear.state.outcome, 'person');
+        assert.equal(unclear.state.proposal, null);
+        const { decided } = unclear.state.steps.find((step) => step.name === 'policy');
+        assert.equal(decided.outcome, 'needs_person');
+    }
+});
+
+test('a model is asked about a further thing only when a part would be proposed', async () => {
+    const script = (orderId) => ({ sort: sorted('refund', orderId), drafts: ['It waits.'], checks: [pass] });
+    const whole = await run('Please refund order A1042.', script('A1042'));
+    assert.deepEqual(whole.kinds, ['sort', 'draft', 'check']);
+    const unclear = await run('Please refund the mug from order A1042.', script('A1042'));
+    assert.deepEqual(unclear.kinds, ['sort']);
 });
 
 test('a part of an order over the limit for a person can be under it', async () => {

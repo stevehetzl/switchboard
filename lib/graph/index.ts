@@ -15,7 +15,16 @@ import { askedRefund, notWholeCancel } from './asked.ts';
 import { checkReply } from './check.ts';
 import { lookUp, policyFact } from './facts.ts';
 import type { Category } from './facts.ts';
-import { CATEGORIES, CHECK_SCHEMA, SORT_SCHEMA, checkMessages, draftMessages, sortMessages } from './prompts.ts';
+import {
+    CATEGORIES,
+    CHECK_SCHEMA,
+    OTHER_SCHEMA,
+    SORT_SCHEMA,
+    checkMessages,
+    draftMessages,
+    otherMessages,
+    sortMessages,
+} from './prompts.ts';
 import { approvedReply, declinedReply, doneLine, notAllowedReply, personReply } from './replies.ts';
 import { claimsDamage, languageOf, orderIdIn, readTicket } from './rules.ts';
 
@@ -162,12 +171,12 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
     }
 
     // A model that fails leaves the ticket to a person. Any other error stops the run.
-    function failed(step: ReturnType<typeof timer>, error: unknown) {
+    function failed(step: ReturnType<typeof timer>, error: unknown, settled?: Settled) {
         if (!(error instanceof ModelError)) throw error;
         const status = error.status ? ` ${error.status}` : '';
         const personReason = `The ${error.side} model call failed (${error.kind}${status}).`;
         const call = error.spent ? callOf({ side: error.side, ...error.spent }) : null;
-        return { personReason, steps: step(personReason, call) };
+        return { personReason, steps: step(personReason, call, settled) };
     }
 
     function rules({ ticket }: TicketState) {
@@ -213,7 +222,7 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
         return { order, facts, steps: step(summary) };
     }
 
-    function policy({ ticket, sorted, order, facts }: TicketState) {
+    async function policy({ ticket, sorted, order, facts }: TicketState) {
         const step = timer('policy');
         const kind = actionFor(sorted!.category);
         if (!kind || !order) return { steps: step('Nothing for the policy to decide') };
@@ -222,10 +231,11 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
         let decision = decide(order, ask, today);
         // The items that a refund of a part is for
         let part: string | null = null;
+        let call: Call | null = null;
         const toPerson = (what: string, reason: string) => ({
             decision: { outcome: 'needs_person' as const, amountCents: 0, reason },
             personReason: reason,
-            steps: step(`${what} needs a person. ${reason}`, null, {
+            steps: step(`${what} needs a person. ${reason}`, call, {
                 decided: { outcome: 'needs_person', amountCents: 0 },
             }),
         });
@@ -237,6 +247,25 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
             }
             part = asked.part;
             decision = decide(order, { ...ask, amountCents: asked.amountCents }, today);
+            // Code misses some wordings of a further thing ("Same for the lid."), so a model looks for one too.
+            // It can only send the ticket to a person, as does a call that fails.
+            if (part && decision.outcome === 'allowed') {
+                const items = order.lines.map((line) => `${line.quantity} x ${line.name}`);
+                try {
+                    const result = await model.complete({
+                        messages: otherMessages(ticket, items, part),
+                        schema: OTHER_SCHEMA,
+                        maxTokens: 50,
+                    });
+                    call = callOf(result);
+                    if ((result.answer as { other?: unknown } | null)?.other !== false) {
+                        return toPerson('Refund', `The ticket may ask for more than ${part}.`);
+                    }
+                } catch (error) {
+                    const decided = { outcome: 'needs_person' as const, amountCents: 0 };
+                    return { decision: { ...decided, reason: 'The model call failed.' }, ...failed(step, error, { decided }) };
+                }
+            }
         }
         if (ask.kind === 'cancel' && decision.outcome !== 'refused') {
             const why = notWholeCancel(ticket, order, sorted!.language);
@@ -254,7 +283,7 @@ export function createSupportGraph({ model, shop, clock, checkpointer, changes, 
             decision,
             facts: [...facts, ...partFacts, policyFact(kind, decision)],
             personReason: outcome === 'needs_person' ? reason : null,
-            steps: step(result, null, { decided: { outcome, amountCents } }),
+            steps: step(result, call, { decided: { outcome, amountCents } }),
         };
     }
 

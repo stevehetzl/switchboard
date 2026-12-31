@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Command, MemorySaver } from '@langchain/langgraph';
 import { changedOrder } from '../lib/changes.ts';
 import { createSupportGraph } from '../lib/graph/index.ts';
-import { CHECK_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
+import { CHECK_SCHEMA, OTHER_SCHEMA, SORT_SCHEMA } from '../lib/graph/prompts.ts';
 import { DECISION_MESSAGES, LIMITS } from '../lib/limits.ts';
 import { carryOut } from '../lib/run.ts';
 import { createSession } from '../lib/session.ts';
@@ -67,10 +67,11 @@ async function setup(kind = 'refund', { language = 'en', draft } = {}) {
     const asked = [];
     const model = {
         async complete({ schema }) {
-            const step = schema === SORT_SCHEMA ? 'sort' : schema === CHECK_SCHEMA ? 'check' : 'draft';
+            const kinds = new Map([[SORT_SCHEMA, 'sort'], [OTHER_SCHEMA, 'other'], [CHECK_SCHEMA, 'check']]);
+            const step = kinds.get(schema) ?? 'draft';
             asked.push(step);
             const sort = { category: script.category ?? kind, orderId: script.orderId, language, needsPerson: false };
-            const answer = { sort, draft: draft ?? script.draft, check: { problem: null, ok: true } }[step];
+            const answer = { sort, other: { other: false }, draft: draft ?? script.draft, check: { problem: null, ok: true } }[step];
             return { side: 'cloud', model: 'm', ms: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001, answer };
         },
     };
