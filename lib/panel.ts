@@ -18,8 +18,12 @@ export interface Panel {
 // A side that has no run today and none in line
 const NOTHING = { inLine: 0, tickets: 0, costUsd: 0, unpriced: 0 };
 
-export async function readPanel(web: Pick<Tickets, 'store' | 'models'>): Promise<Panel> {
-    const [{ settings, checkIn, clock }, counts] = await Promise.all([currentSwitch(web), web.store.sidesToday()]);
+export async function readPanel(web: Pick<Tickets, 'store' | 'models' | 'mini'>): Promise<Panel> {
+    const [{ settings, clock }, counts, checkIn] = await Promise.all([
+        currentSwitch(web),
+        web.store.sidesToday(),
+        web.mini?.checkIn() ?? null,
+    ]);
     const countsOf = (side: Side) => {
         const { inLine, tickets, costUsd, unpriced } = counts.find((count) => count.side === side) ?? NOTHING;
         return { inLine, tickets, costUsd, unpriced };

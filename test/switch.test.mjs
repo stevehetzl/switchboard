@@ -168,7 +168,7 @@ test('the defaults apply until the owner picks a model', () => {
 
 function setup() {
     const db = fakeStoreDatabase();
-    const tickets = { store: createStore(db), secret: 'a-test-secret', models: MODELS, auth: AUTH };
+    const tickets = { store: createStore(db), secret: 'a-test-secret', models: MODELS, auth: AUTH, mini: db.mini };
     const owner = createSession('made-up-owner', AUTH);
     const change = (what, more) =>
         changeSwitch(tickets, { headers: new Headers(HERE), session: owner, change: what, ...more });

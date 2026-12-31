@@ -23,6 +23,8 @@ Decided by the owner:
   with thinking off. Requests to OpenRouter always send `data_collection: "deny"`.
 - **One Postgres database**, on Neon, holds the queue, the switch, the shop, the results and LangGraph's
   saved state. Use plain Postgres and nothing specific to Neon.
+- **The mini's worker is told of its work through InvokeDB**, a small table that the site rings in and the
+  worker checks in to (`lib/bell.ts`), so that the database can sleep. Never poll the database.
 - **The switch** is Cloud (the default) or Mini. Only the signed-in owner changes it. A ticket keeps
   the side and model it started with.
 - **Money or a change to an order pauses for approval.** Visitors approve or decline on their own tickets;

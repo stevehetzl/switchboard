@@ -10,8 +10,6 @@ import { HOLDING_REPLY } from './graph/index.ts';
 import type { Approval, Outcome, Proposal, Step } from './graph/index.ts';
 import { readTicket } from './graph/rules.ts';
 import type { Side } from './model.ts';
-import { readCheckIn } from './switch.ts';
-import type { CheckIn } from './switch.ts';
 
 export interface Ticket {
     id: string;
@@ -62,8 +60,8 @@ export interface Claimed {
 }
 
 // Either the oldest waiting run of a side, or the one run that is named, and then only if it is of the
-// side when one is given
-export type Claim = { holder: string; leaseSeconds: number } & (
+// side when one is given. With `models`, only a run on one of them.
+export type Claim = { holder: string; leaseSeconds: number; models?: string[] } & (
     | { side: Side; runId?: string }
     | { runId: string; side?: Side }
 );
@@ -91,10 +89,9 @@ export interface Sending {
     model: string;
 }
 
-// The switch's rows, and the database's time when they were read
+// The switch's row, and the database's time when it was read
 export interface SwitchRows {
     stored: unknown;
-    checkIn: CheckIn | null;
     now: Date;
 }
 
@@ -154,6 +151,7 @@ const CLAIM = `update runs set status = 'running', started_at = coalesce(runs.st
         select id from runs
         where (status = 'queued' or (status = 'running' and lease_until <= now()))
             and ($3::text is null or side = $3) and ($4::uuid is null or id = $4)
+            and ($5::text[] is null or model = any($5))
         order by created_at, id
         limit 1
         for update skip locked
@@ -187,9 +185,7 @@ const CHANGE = `insert into order_changes (run_id, action, ticket_id, order_id, 
 const CHANGED = 'select run_id from order_changes where run_id = $1 and action = $2';
 
 const SWITCH = `select now() as "now",
-    (select value from settings where key = 'switch') as "stored",
-    (select value from settings where key = 'mini_checkin') as "checkIn",
-    (select updated_at from settings where key = 'mini_checkin') as "checkedInAt"`;
+    (select value from settings where key = 'switch') as "stored"`;
 
 const SAVE_SWITCH = `insert into settings (key, value) values ('switch', $1)
     on conflict (key) do update set value = excluded.value, updated_at = now()`;
@@ -367,10 +363,7 @@ export function createStore(db: Database) {
         },
 
         async readSwitch(): Promise<SwitchRows> {
-            type Row = { now: Date; stored: unknown; checkIn: unknown; checkedInAt: Date | null };
-            const { rows } = await db.query<Row>(SWITCH);
-            const { now, stored, checkIn, checkedInAt } = rows[0];
-            return { now, stored, checkIn: readCheckIn(checkIn, checkedInAt) };
+            return (await db.query<SwitchRows>(SWITCH)).rows[0];
         },
 
         // Saves what `change` makes of the stored switch, or nothing when it gives undefined. One change at
@@ -426,6 +419,7 @@ export function createStore(db: Database) {
                     wanted.leaseSeconds,
                     wanted.side ?? null,
                     wanted.runId ?? null,
+                    wanted.models ?? null,
                 ]);
                 if (!rows[0]) return undefined;
                 const { token, claims, text, ...run } = rows[0];

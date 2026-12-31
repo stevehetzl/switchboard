@@ -1,10 +1,10 @@
-// Takes a ticket from a visitor or the owner, answers at once and works on its cloud run after the answer
+// Takes a ticket from a visitor or the owner, answers at once and works on its cloud run, or rings for the mini, after the answer
 import { after, NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { logError, needsSetup, openDemo } from '@/lib/demo.ts';
 import { SESSION_COOKIE } from '@/lib/session.ts';
 import { NOT_SET_UP } from '@/lib/setup.ts';
-import { pickUp, sendTicket } from '@/lib/tickets.ts';
+import { sendTicket, startRun } from '@/lib/tickets.ts';
 import { addressOf, cookieOptions, VISITOR_COOKIE } from '@/lib/visitor.ts';
 
 // The most the work after the answer may take. A run that needs more is picked up again.
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
             text: body?.text,
         });
         if (sent.status !== 201) return refuse(sent.status, sent.error);
-        after(() => pickUp(demo.worker, sent.runId).catch((error) => logError(`Run ${sent.runId} stopped`, error)));
+        after(() => startRun(demo, sent.runId, sent.side).catch((error) => logError(`Run ${sent.runId} stopped`, error)));
         const response = NextResponse.json({ id: sent.id }, { status: 201 });
         if (sent.cookie) {
             const options = cookieOptions(process.env.NODE_ENV === 'production');

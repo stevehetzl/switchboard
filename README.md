@@ -22,7 +22,7 @@ On the home page a visitor sends a ticket, and `/tickets/<id>` shows it go throu
 step with its result, time, model, tokens and cost, then the reply and the totals. A cloud ticket
 runs in the route's own function after it has answered. A run that was interrupted is picked up again
 when its page asks for progress, once its lease has ended. A mini ticket waits for the worker on the
-mini, which is not built yet.
+mini (below).
 
 It needs a database that was made ready (below) and three settings, in `.env.local` or in Vercel.
 Without them the page says that the demo isn't set up yet.
@@ -50,8 +50,41 @@ the next ticket, with no deploy.
   `maker/model`, a mini model `model:tag`, never with a host.
 - A ticket keeps the side and model it started with, also after a pause for approval.
 
-The worker checks in by writing the `mini_checkin` row of `settings` (see `db/schema.sql`). It has to
-do that more often than every 2 minutes (`ONLINE_SECONDS` in `lib/switch.ts`), also while it works.
+The mini counts as online when its worker checked in during the last 2 minutes (`ONLINE_SECONDS` in
+`lib/switch.ts`).
+
+## The worker on the mini
+
+`scripts/worker.mjs` runs the mini's tickets with Ollama, one at a time. It only calls out: to the
+database, to InvokeDB, and to Ollama on the same machine.
+
+**The bell.** Neon's free plan has too few hours for a worker that asks the database for work all day,
+so the two sides meet in a small [InvokeDB](https://invokedb.com) table, `switchboard_mini`
+(`lib/bell.ts`). The site rings there when a mini ticket is sent or decided and when the switch changes.
+The worker reads it every 10 seconds, and checks in there every 45 seconds, also while it works. That is
+about 330,000 calls a month, plus the site's. It asks the database only after a ring, when it starts,
+after an error, and once an hour in case a ring was lost. The table holds nothing of a ticket.
+
+To set it up:
+
+1. In InvokeDB, make a table `switchboard_mini` with three text columns: `name`, `value` and `at`.
+2. Make a read-write API key for that table only. Set it as `INVOKEDB_API_KEY` in Vercel and in the
+   mini's `.env.local`. Without it the site shows the mini as offline. (`INVOKEDB_BASE` is only for
+   another address than `https://api.invokedb.com`.)
+3. On the mini, with Ollama running and the model pulled:
+
+```sh
+pm2 start ecosystem.config.cjs && pm2 save   # start it, also after a reboot
+pm2 logs switchboard-worker                  # read it
+pm2 restart switchboard-worker               # after a new version, or a change to .env.local
+pm2 stop switchboard-worker
+```
+
+`npm run worker` runs it by hand. If Ollama isn't running or lacks the switch's model, the worker checks
+in as not ready and claims nothing until that changes. A stop lets the model call under way finish, for
+up to a minute, and gives the run back. After a crash the run is claimed again once its lease has ended,
+about a minute later. Either way it carries on from its last saved step. Leave Ollama's own unloading of
+an idle model on: the machine needs that memory for other things.
 
 ## Approval
 

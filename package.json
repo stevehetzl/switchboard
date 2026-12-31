@@ -10,6 +10,7 @@
     "lint": "eslint",
     "test": "node --test \"test/*.test.mjs\"",
     "ticket": "node --env-file-if-exists=.env.local scripts/ticket.mjs",
+    "worker": "node --env-file-if-exists=.env.local scripts/worker.mjs",
     "eval": "node --env-file-if-exists=.env.local scripts/eval.mjs",
     "db:setup": "node --env-file-if-exists=.env.local scripts/db-setup.mjs"
   },

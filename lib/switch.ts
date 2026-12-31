@@ -18,7 +18,7 @@ export interface Settings {
     mini: SideModels;
 }
 
-// What the mini's worker last said, and when, by the database's clock
+// What the mini's worker last said, and when, by its own clock
 export interface CheckIn {
     at: Date;
     ready: boolean;
