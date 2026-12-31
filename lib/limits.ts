@@ -19,6 +19,7 @@ export const COMPARISON_MESSAGES = {
 export const DECISION_MESSAGES = {
     origin: 'A decision can only be sent from this site.',
     ticket: 'There is no such ticket.',
+    notYours: 'Only the visitor who sent this ticket, or the owner, can decide.',
     side: 'Say which side the decision is for.',
     decision: 'Say whether to approve or to decline.',
     decided: 'This ticket was already decided.',

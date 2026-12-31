@@ -237,10 +237,14 @@ test('a saved comparison is listed, and one that was taken down is gone for visi
 });
 
 test("the owner's list has where each side of a comparison stands", async () => {
-    const { tickets, worker, send } = setup();
+    const { tickets, worker, send, save } = setup();
     const sent = await send();
     await pickUp(worker, sent.runIds.cloud);
     const [line] = (await listTickets(tickets, session(), 1)).tickets;
+    // Visitors get it once it is saved
+    assert.deepEqual((await listTickets(tickets, undefined, 1)).tickets, []);
+    await save(sent.id, true);
+    assert.deepEqual((await listTickets(tickets, undefined, 1)).tickets, [line]);
     assert.deepEqual(line.both, [
         { side: 'cloud', status: 'waiting', outcome: 'needs_approval' },
         { side: 'mini', status: 'queued', outcome: null },

@@ -19,6 +19,8 @@ export interface Ticket {
     createdAt: Date;
     // Run on both sides, by the owner
     compared: boolean;
+    // Anyone can see it. False for a ticket from before the page said so, and for a comparison.
+    public: boolean;
     // Since when the comparison is saved for visitors. Null while it isn't.
     savedAt: Date | null;
 }
@@ -150,7 +152,7 @@ export class LeaseLost extends Error {
 }
 
 const TICKET = `id, text, visitor_id as "visitorId", status, created_at as "createdAt", compared,
-    saved_at as "savedAt"`;
+    public, saved_at as "savedAt"`;
 
 const RUN = `runs.id, runs.ticket_id as "ticketId", runs.side, runs.model, runs.status,
     runs.created_at as "createdAt", runs.started_at as "startedAt", runs.finished_at as "finishedAt",
@@ -195,6 +197,7 @@ const LIST = `select tickets.id, tickets.text, tickets.created_at as "createdAt"
         select side, status, outcome, review from runs
         where ticket_id = tickets.id order by created_at desc, id desc limit 1
     ) latest on true
+    where $3::boolean or tickets.public or (tickets.compared and tickets.saved_at is not null)
     order by tickets.created_at desc, tickets.id desc
     limit $1 offset $2`;
 
@@ -291,7 +294,7 @@ async function addSent(
     addressKey: string | null,
 ): Promise<{ ticket: Ticket; run: Run }> {
     const { rows: tickets } = await connection.query<Ticket>(
-        `insert into tickets (text, visitor_id, address_key) values ($1, $2, $3) returning ${TICKET}`,
+        `insert into tickets (text, visitor_id, address_key, public) values ($1, $2, $3, true) returning ${TICKET}`,
         [clean(sent.text), sent.visitorId, addressKey],
     );
     const { rows: runs } = await connection.query<Run>(
@@ -439,9 +442,10 @@ export function createStore(db: Database) {
             return (await db.query<SavedComparison>(SAVED, [limit, offset])).rows;
         },
 
-        // All tickets that have a run, for the owner
-        async listTickets({ limit, offset }: { limit: number; offset: number }): Promise<Listed[]> {
-            return (await db.query<Listed>(LIST, [limit, offset])).rows;
+        // The tickets that have a run: with `all` every one, for the owner, and otherwise those that
+        // anyone can see
+        async listTickets({ limit, offset, all }: { limit: number; offset: number; all: boolean }): Promise<Listed[]> {
+            return (await db.query<Listed>(LIST, [limit, offset, all])).rows;
         },
 
         async readSwitch(): Promise<SwitchRows> {

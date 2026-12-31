@@ -146,7 +146,7 @@ test('a forged cookie is nobody', async () => {
     ];
     for (const cookie of forged) {
         assert.equal(readVisitor(cookie, SECRET), undefined, cookie);
-        assert.equal(await findTicket(tickets, cookie, mine.id), undefined, cookie);
+        assert.deepEqual(rights(await findTicket(tickets, cookie, mine.id)), [false, false], cookie);
     }
     // Sending with one makes a new visitor
     const sent = await send({ cookie: `${id}.x` });
@@ -160,15 +160,35 @@ test('the cookie is out of reach of scripts and other sites', () => {
     assert.equal(cookieOptions(false).secure, false);
 });
 
-test("a visitor sees their own ticket, and another visitor's is as if there were none", async () => {
+// Whether a ticket is this visitor's own, and whether they may decide it
+const rights = ({ own, mayDecide }) => [own, mayDecide];
+
+test('anyone sees a ticket, and it is theirs to decide only if they sent it', async () => {
     const { tickets, send } = setup();
     const mine = await send();
     const theirs = await send({ address: '192.0.2.2' });
-    assert.equal((await findTicket(tickets, mine.cookie, mine.id)).view.text, TICKET);
-    assert.equal(await findTicket(tickets, theirs.cookie, mine.id), undefined);
-    assert.equal(await findTicket(tickets, mine.cookie, theirs.id), undefined);
+    assert.deepEqual(rights(await findTicket(tickets, mine.cookie, mine.id)), [true, true]);
+    for (const cookie of [theirs.cookie, undefined]) {
+        const found = await findTicket(tickets, cookie, mine.id);
+        assert.equal(found.view.text, TICKET);
+        assert.deepEqual(rights(found), [false, false]);
+    }
     assert.equal(await findTicket(tickets, mine.cookie, '00000000-0000-4000-8000-999999999999'), undefined);
     assert.equal(await findTicket(tickets, mine.cookie, 'not-an-id'), undefined);
+});
+
+test('a ticket from before tickets were public is there only for its visitor and the owner', async () => {
+    const { db, tickets, send } = owned();
+    const mine = await send();
+    const theirs = await send({ address: '192.0.2.2' });
+    db.tickets.get(mine.id).public = false;
+    assert.equal((await findTicket(tickets, mine.cookie, mine.id)).view.text, TICKET);
+    assert.equal((await findTicket(tickets, undefined, mine.id, session())).view.text, TICKET);
+    assert.equal(await findTicket(tickets, theirs.cookie, mine.id), undefined);
+    assert.equal(await findTicket(tickets, undefined, mine.id), undefined);
+    const ids = async (as) => (await listTickets(tickets, as, 1)).tickets.map(({ id }) => id);
+    assert.deepEqual(await ids(undefined), [theirs.id]);
+    assert.deepEqual(await ids(session()), [theirs.id, mine.id]);
 });
 
 test('the browser is given only the fields of the view', async () => {
@@ -272,22 +292,22 @@ test('the list comes in pages, and a page number that makes no sense is the firs
     }
 });
 
-test('a visitor still sees only their own tickets, also with a forged session', async () => {
+test('a forged session gives nobody what is the owner’s', async () => {
     const { db, tickets, send } = owned();
     const mine = await send();
     const theirs = await send({ address: '192.0.2.2' });
+    db.tickets.get(theirs.id).public = false;
     for (const forged of forgedSessions()) {
         assert.equal(await findTicket(tickets, mine.cookie, theirs.id, forged), undefined, forged);
         assert.equal(await findTicket(tickets, undefined, theirs.id, forged), undefined, forged);
+        assert.deepEqual(rights(await findTicket(tickets, undefined, mine.id, forged)), [false, false], forged);
         assert.equal((await findTicket(tickets, mine.cookie, mine.id, forged)).view.text, TICKET);
-        const before = db.log.length;
-        assert.equal(await listTickets(tickets, forged, 1), undefined, forged);
-        assert.equal(db.log.length, before);
+        assert.deepEqual((await listTickets(tickets, forged, 1)).tickets.map(({ id }) => id), [mine.id], forged);
     }
     // Without sign-in set up, not even a good session counts
     const off = { ...tickets, auth: null };
     assert.equal(await findTicket(off, mine.cookie, theirs.id, session()), undefined);
-    assert.equal(await listTickets(off, session(), 1), undefined);
+    assert.deepEqual((await listTickets(off, session(), 1)).tickets.map(({ id }) => id), [mine.id]);
 });
 
 test("the owner has no ticket limit, and takes none of the visitors' places", async () => {

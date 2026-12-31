@@ -1,5 +1,5 @@
-// What the web side does with tickets: take one, show one to the visitor who sent it or to the owner,
-// take their decision on it, and work on its run. It knows nothing of Next.js or Vercel: the routes call it.
+// What the web side does with tickets: take one, show one, take the decision on it from the visitor who
+// sent it or from the owner, and work on its run. It knows nothing of Next.js or Vercel: the routes call it.
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import type { AuthConfig } from './auth.ts';
 import type { Mini } from './bell.ts';
@@ -118,40 +118,41 @@ export async function miniAwayFrom({ store, mini }: Pick<Tickets, 'store' | 'min
     return !onIt && (state === 'not_ready' || lacking) ? 'not_ready' : null;
 }
 
-// The ticket, for the visitor who sent it or for the owner, who alone may act on it. Undefined when
-// there is no such ticket, and the same when it is someone else's. `own` says whether it was sent with
-// `cookie`.
-async function actingOn(
+// The ticket, for whoever may see it: anyone when it is public, and otherwise the visitor who sent it and
+// the owner. Undefined when there is no such ticket, and the same when it isn't theirs to see. `own` says
+// whether it was sent with `cookie`. `mayDecide` is for the visitor who sent it and the owner alone.
+async function seenBy(
     tickets: Pick<Tickets, 'store' | 'secret' | 'auth'>,
     cookie: string | undefined,
     id: string,
     session: string | undefined,
-): Promise<{ ticket: Ticket; own: boolean } | undefined> {
+): Promise<{ ticket: Ticket; own: boolean; mayDecide: boolean } | undefined> {
     const visitor = readVisitor(cookie, tickets.secret);
-    const owner = isOwner(tickets, session);
-    if (!visitor && !owner) return undefined;
     const ticket = await tickets.store.findTicket(id);
     if (!ticket) return undefined;
     const own = ticket.visitorId === visitor;
-    return own || owner ? { ticket, own } : undefined;
+    const mayDecide = own || isOwner(tickets, session);
+    return mayDecide || ticket.public ? { ticket, own, mayDecide } : undefined;
 }
 
-// The ticket with its latest run, for whoever may act on it. `compared` says that it ran on both sides,
+// The ticket with its latest run, for whoever may see it. `compared` says that it ran on both sides,
 // which has a page of its own.
 export async function findTicket(
     tickets: Pick<Tickets, 'store' | 'secret' | 'auth' | 'mini'>,
     cookie: string | undefined,
     id: string,
     session?: string,
-): Promise<{ view: TicketView; run: Run; own: boolean; compared: boolean } | undefined> {
-    const found = await actingOn(tickets, cookie, id, session);
+): Promise<{ view: TicketView; run: Run; own: boolean; mayDecide: boolean; compared: boolean } | undefined> {
+    const found = await seenBy(tickets, cookie, id, session);
     if (!found) return undefined;
-    const { ticket, own } = found;
+    const { ticket, own, mayDecide } = found;
     const run = (await tickets.store.ticketRuns(ticket.id)).at(-1);
-    return run && { view: viewOf(ticket, run, await miniAwayFrom(tickets, run)), run, own, compared: ticket.compared };
+    if (!run) return undefined;
+    const view = viewOf(ticket, run, await miniAwayFrom(tickets, run));
+    return { view, run, own, mayDecide, compared: ticket.compared };
 }
 
-export type Decided = { status: 202; runId: string; side: Side } | { status: 400 | 404 | 409; error: string };
+export type Decided = { status: 202; runId: string; side: Side } | { status: 400 | 403 | 404 | 409; error: string };
 
 export interface Deciding {
     // The visitor's cookie, and the owner's
@@ -171,7 +172,9 @@ export async function decideTicket(
     tickets: Pick<Tickets, 'store' | 'secret' | 'auth' | 'mini'>,
     { cookie, session, id, decision, reply, side }: Deciding,
 ): Promise<Decided> {
-    const found = await actingOn(tickets, cookie, id, session);
+    const found = await seenBy(tickets, cookie, id, session);
+    // Anyone can see a public ticket, and that doesn't let them decide it
+    if (found && !found.mayDecide) return { status: 403, error: DECISION_MESSAGES.notYours };
     const runs = found ? await tickets.store.ticketRuns(found.ticket.id) : [];
     if (runs.length === 0) return { status: 404, error: DECISION_MESSAGES.ticket };
     const run = found!.ticket.compared ? runs.find((one) => one.side === side) : runs.at(-1)!;
@@ -199,17 +202,20 @@ export async function decideTicket(
 
 export const PAGE_SIZE = 100;
 
-// A page of all tickets, for the owner alone: undefined for anyone else
+// A page of the tickets: every one for the owner, and for anyone else those that anyone can see
 export async function listTickets(
     tickets: Pick<Tickets, 'store' | 'auth'>,
     session: string | undefined,
     page: number,
-): Promise<{ tickets: (Listed & { language: string })[]; page: number; more: boolean } | undefined> {
-    if (!isOwner(tickets, session)) return undefined;
+): Promise<{ tickets: (Listed & { language: string })[]; page: number; more: boolean }> {
     // From a URL, so it can be anything
     const at = Number.isSafeInteger(page) && page > 0 && page <= 1_000_000 ? page : 1;
     // One more than is shown, to know whether there are older ones
-    const listed = await tickets.store.listTickets({ limit: PAGE_SIZE + 1, offset: (at - 1) * PAGE_SIZE });
+    const listed = await tickets.store.listTickets({
+        limit: PAGE_SIZE + 1,
+        offset: (at - 1) * PAGE_SIZE,
+        all: isOwner(tickets, session),
+    });
     const shown = listed
         .slice(0, PAGE_SIZE)
         .map((line) => ({ ...line, language: languageFor(line.language, line.text) }));

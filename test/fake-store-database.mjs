@@ -109,9 +109,12 @@ export function fakeStoreDatabase() {
         }
         if (sql.startsWith('select side, (count(distinct ticket_id)')) return sides(sql);
         if (sql.startsWith('select tickets.id, tickets.text')) {
-            const [limit, offset] = values;
+            const [limit, offset, all] = values;
+            const visible = 'where $3::boolean or tickets.public or (tickets.compared and tickets.saved_at is not null)';
+            const seen = (ticket) =>
+                !sql.includes(visible) || all || ticket.public || (ticket.compared && ticket.savedAt !== null);
             // In the order they were added, so the newest is last
-            const listed = [...tickets.values()].reverse().flatMap(({ id, text, createdAt }) => {
+            const listed = [...tickets.values()].filter(seen).reverse().flatMap(({ id, text, createdAt }) => {
                 const latest = [...runs.values()].filter((r) => r.ticketId === id).at(-1);
                 if (!latest) return [];
                 const { side, status, outcome } = latest;
@@ -130,7 +133,8 @@ export function fakeStoreDatabase() {
             const compared = sql.includes('(text, visitor_id, compared) values ($1, $2, true)');
             const [body, visitorId, addressKey = null] = values;
             const ticket = { id: newId(), text: body, visitorId, addressKey, status: 'open', createdAt: now() };
-            Object.assign(ticket, { compared, savedAt: null });
+            const isPublic = sql.includes('(text, visitor_id, address_key, public) values ($1, $2, $3, true)');
+            Object.assign(ticket, { compared, savedAt: null, public: isPublic });
             tickets.set(ticket.id, ticket);
             return [{ ...ticket }];
         }

@@ -1,4 +1,4 @@
-// A ticket's progress, for the visitor who sent it or the owner. Asking also picks up a run that was interrupted.
+// A ticket's progress, for whoever may see it. Asking also picks up a run that was interrupted.
 import { after, NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { logError, openDemo } from '@/lib/demo.ts';
