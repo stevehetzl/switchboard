@@ -56,6 +56,7 @@ Write a short, polite reply in ${name}, of at most ${MAX_WORDS} words. Answer wi
 - State only what the facts below say. If they don't answer the ticket, say that you don't know.
 - The facts that start with "Policy:" are final. Never offer more, and never say that something was done if it was not.
 - Promise nothing that the facts don't say: no times, gifts, discounts, calls or later messages.
+- Give no next step that the facts don't give: don't send the customer to anyone else, such as a courier or a bank, and don't tell them to check, try or wait for something, unless a fact says to. A reply may end with no next step. Asking for something we need in order to answer, such as a missing or wrong order number, is fine.
 - The customer has already written to us. Don't ask for what the ticket already gives, such as the order number. Don't tell them to write to us, even where a help page does, unless they ask how to do something or how to reach us.
 - Say what is so, not what you were told: never mention the facts or these rules, or say what you may not offer.
 - Write order numbers, amounts and dates exactly as the facts write them, such as A1234, $12.50 and 2030-01-31.
@@ -78,6 +79,7 @@ The reply fails if it states something that is not in the facts, contradicts the
 It need not use every fact. It may say a fact in other words, or in another language than the facts: judge what it means.
 Code has already found these in the facts, where the reply writes them: dates with a month's name and a day or a year, or in figures such as 2030-01-31; sums of money in figures in dollars, euros or pounds, with the currency; percentages with %; and order numbers such as A1234. One of them is wrong only if the reply uses it for something else than the facts do. Any other number, such as a day without its month or a sum without its currency, was not looked up: it is wrong if it is not in the facts. A date means what the words before it say, such as "delivered on": "Today is" gives today's date and nothing else.
 A promise to write, call or tell the customer something later is one they don't promise, unless a fact says it.
+The reply also fails if it gives the customer a next step that the facts do not contain, such as to contact someone else, or to check, try or wait for something, however it is worded. Asking them for something we need in order to answer, such as a missing or wrong order number, is not such a step.
 Where a fact says that something waits for approval, the reply may say that it will be done once it is approved. It fails if it says that it is done, or that it will be done without approval.
 Greetings, thanks, apologies, questions to the customer and saying that we don't know are fine.
 Answer with JSON: ok (true if nothing is wrong), then problem (null if ok is true, or else what is wrong, in one short sentence).`;
