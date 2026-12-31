@@ -36,6 +36,16 @@ test('the draft is told not to ask for what the customer gave, or to repeat its 
     assert.match(content, /no times, gifts, discounts, calls or later messages\./);
 });
 
+test('the draft and the check are told that a reply gives no next step that the facts lack', () => {
+    const [{ content }] = draftMessages('Where is order A1036?', facts, 'es');
+    assert.match(content, /Give no next step that the facts don't give/);
+    assert.match(content, /such as a courier or a bank/);
+    assert.match(system, /fails if it gives the customer a next step that the facts do not contain/);
+    // A missing order number is still asked for
+    assert.match(content, /we need in order to answer, such as a missing or wrong order number, is fine\./);
+    assert.match(system, /we need in order to answer, such as a missing or wrong order number, is not such a step\./);
+});
+
 test('the check is told what a correct reply may do', () => {
     assert.match(system, /need not use every fact.*in another language than the facts/);
     assert.match(system, /"Today is" gives today's date and nothing else/);
