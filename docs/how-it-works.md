@@ -110,7 +110,7 @@ or the owner; a ticket is decided once (`POST /api/tickets/<id>/decision`).
 ## The support graph
 
 `lib/graph/` takes a ticket through rules, sort, look up, policy, draft and check, and ends with a
-reply or a person. A proposed refund or cancellation pauses it (see [Approval](#approval)). To run one ticket and
+reply or a person. A model call that fails also sends the ticket to a person. A proposed refund or cancellation pauses it (see [Approval](#approval)). To run one ticket and
 see each step (the side is `cloud` unless you say `mini`; the settings are under [Models](setup.md#models)):
 
 ```sh
