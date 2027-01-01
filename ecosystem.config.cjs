@@ -1,4 +1,4 @@
-// pm2's entry for the worker on the Mac mini (README.md, "The worker on the mini")
+// pm2's entry for the worker on the Mac mini (docs/setup.md, "The worker on the mini")
 module.exports = {
     apps: [
         {

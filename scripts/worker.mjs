@@ -1,5 +1,5 @@
 // The worker on the Mac mini: runs the tickets that wait for the mini, with Ollama. It only calls out.
-// It runs under pm2 (ecosystem.config.cjs); README.md says how to start, stop and read it. By hand:
+// It runs under pm2 (ecosystem.config.cjs); docs/setup.md says how to start, stop and read it. By hand:
 //   npm run worker
 import { hostname } from 'node:os';
 import { BellError, openBell } from '../lib/bell.ts';
